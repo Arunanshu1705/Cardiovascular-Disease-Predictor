@@ -8,6 +8,7 @@ Runs 4 experiments to compare different model configurations:
 """
 
 import subprocess
+import sys
 import pandas as pd
 import os
 import time
@@ -21,7 +22,7 @@ def run_experiment(name, use_optimization, use_diffusion, data_path, target_colu
     
     # Build command
     cmd = [
-        "python", "main.py",
+        sys.executable, "main.py",
         "--data_path", data_path,
         "--target_column", target_column,
         "--output_dir", output_dir

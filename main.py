@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 import os
 import argparse
+import joblib
 from pathlib import Path
 from sklearn.model_selection import train_test_split
 import matplotlib
@@ -13,12 +14,27 @@ warnings.filterwarnings('ignore', message='resource_tracker:')
 
 # Import modules
 from src.preprocessing import DataCleaner, OutlierRemover, Normalizer, FeatureEngineer
-from src.diffusion import TabDDPMTrainer, TabDDPMGenerator
 from src.feature_selection import CorrelationAnalyzer, FeatureImportanceAnalyzer
 from src.optimization import GAPSOHybridOptimizer
 from src.models import XGBoostModel
 from src.evaluation import MetricsCalculator, Visualizer
 from src.explainability import SHAPAnalyzer
+
+
+def snap_discrete_columns(synthetic: pd.DataFrame, reference: pd.DataFrame,
+                          max_unique: int = 10) -> pd.DataFrame:
+    """
+    The diffusion model outputs continuous values for every column. For binary /
+    ordinal columns (few distinct values in the real data) snap each synthetic value
+    to the nearest value observed in the real data, so e.g. SMOKE stays 0/1.
+    """
+    synthetic = synthetic.copy()
+    for col in reference.columns:
+        values = np.sort(reference[col].dropna().unique())
+        if 0 < len(values) <= max_unique and col in synthetic.columns:
+            idx = np.abs(synthetic[col].to_numpy()[:, None] - values[None, :]).argmin(axis=1)
+            synthetic[col] = values[idx]
+    return synthetic
 
 
 def main():
@@ -30,6 +46,15 @@ def main():
     parser.add_argument('--external_validation', type=str, default=None, help='Path to external validation dataset')
     parser.add_argument('--output_dir', type=str, default='results', help='Output directory')
     parser.add_argument('--delimiter', type=str, default=';', help='CSV delimiter')
+    parser.add_argument('--test_size', type=float, default=0.2, help='Fraction of real data held out for testing')
+    parser.add_argument('--cv_folds', type=int, default=10, help='CV folds for final model evaluation')
+    parser.add_argument('--opt_cv_folds', type=int, default=10, help='CV folds inside GA/PSO fitness evaluation')
+    parser.add_argument('--ga_population', type=int, default=100, help='GA population size')
+    parser.add_argument('--ga_generations', type=int, default=50, help='GA generations')
+    parser.add_argument('--pso_particles', type=int, default=30, help='PSO particles')
+    parser.add_argument('--pso_iterations', type=int, default=50, help='PSO iterations')
+    parser.add_argument('--diffusion_epochs', type=int, default=50, help='TabDDPM training epochs')
+    parser.add_argument('--n_features', type=int, default=15, help='Number of top features to keep')
     
     args = parser.parse_args()
     
@@ -77,7 +102,9 @@ def main():
         df_outliers = pd.DataFrame()
     else:
         outlier_remover = OutlierRemover(method='both')
-        df_clean, df_outliers = outlier_remover.fit_transform(df)
+        df_clean, df_outliers = outlier_remover.fit_transform(df, target_column=args.target_column)
+        print(f"Removed {len(df_outliers)} outlier rows "
+              f"(checked continuous columns: {OutlierRemover.continuous_columns(df, exclude=[args.target_column])})")
     
     # Feature engineering
     print("\n[2.5/8] Feature engineering...")
@@ -89,14 +116,9 @@ def main():
                                               add_bp_category=True,
                                               add_risk_score=True)
     
-    normalizer = Normalizer(method='standard')
-    df_normalized = normalizer.fit_transform(df_engineered, args.target_column)
-    
-    print(f"Cleaned dataset shape: {df_normalized.shape}")
-    
     # Check if both classes are present after preprocessing
-    if args.target_column in df_normalized.columns:
-        class_counts = df_normalized[args.target_column].value_counts()
+    if args.target_column in df_engineered.columns:
+        class_counts = df_engineered[args.target_column].value_counts()
         print(f"Class distribution after preprocessing: {class_counts.to_dict()}")
         
         if len(class_counts) < 2:
@@ -106,7 +128,21 @@ def main():
             print("  2. Using less aggressive outlier thresholds")
             print("  3. Checking if the target column has correct values")
             return
-    
+
+    # Hold out a test set of REAL rows before anything is fitted, so that the
+    # scaler, feature selection, hyperparameter search and diffusion model never
+    # see test data, and no synthetic rows end up in the test set.
+    df_train_raw, df_test_raw = train_test_split(
+        df_engineered, test_size=args.test_size, random_state=42,
+        stratify=df_engineered[args.target_column])
+    print(f"Train/test split (real data): {len(df_train_raw)} / {len(df_test_raw)}")
+
+    normalizer = Normalizer(method='standard')
+    df_normalized = normalizer.fit_transform(df_train_raw, target_column=args.target_column)
+    df_test_normalized = normalizer.transform(df_test_raw, args.target_column)
+
+    print(f"Cleaned training set shape: {df_normalized.shape}")
+        
     # Diffusion-based synthetic data generation
     # Skip during optimization to prevent data leakage in CV
     # Will generate after optimization for final model training only
@@ -127,9 +163,11 @@ def main():
     feature_importance.fit(df_normalized.drop(columns=[args.target_column]), 
                           df_normalized[args.target_column])
     
-    selected_features = feature_importance.select_top_features(n_features=15)
+    selected_features = feature_importance.select_top_features(n_features=args.n_features)
     X = df_normalized[selected_features]
     y = df_normalized[args.target_column]
+    X_test = df_test_normalized[selected_features]
+    y_test = df_test_normalized[args.target_column]
     
     print(f"Selected {len(selected_features)} features")
     
@@ -148,8 +186,11 @@ def main():
     # GA-PSO optimization
     if args.use_optimization:
         print("\n[5/8] GA-PSO hyperparameter optimization...")
-        optimizer = GAPSOHybridOptimizer(ga_generations=50, pso_iterations=50, ga_population_size=100)
-        best_params = optimizer.optimize(X, y, cv=10, verbose=True)
+        optimizer = GAPSOHybridOptimizer(ga_generations=args.ga_generations,
+                                         ga_population_size=args.ga_population,
+                                         pso_n_particles=args.pso_particles,
+                                         pso_iterations=args.pso_iterations)
+        best_params = optimizer.optimize(X, y, cv=args.opt_cv_folds, verbose=True)
         
         # Save optimization history
         history = optimizer.get_optimization_history()
@@ -160,9 +201,11 @@ def main():
     
     # Generate synthetic data for entire dataset (after optimization)
     if synthetic_data_needed:
+        # Imported lazily: torch is only needed for the diffusion step
+        from src.diffusion import TabDDPMTrainer, TabDDPMGenerator
         print("\n[5.5/8] Generating synthetic data for final model training...")
         
-        # Separate minority class from entire dataset
+        # Separate minority class from the training set only
         df_minority = df_normalized[df_normalized[args.target_column] == 1]
         df_majority = df_normalized[df_normalized[args.target_column] == 0]
         
@@ -179,7 +222,7 @@ def main():
             
             if samples_needed > 0:
                 # Train diffusion model on minority class features only
-                trainer = TabDDPMTrainer(epochs=50)
+                trainer = TabDDPMTrainer(epochs=args.diffusion_epochs)
                 trainer.fit(df_minority, args.target_column)
                 
                 generator = TabDDPMGenerator(trainer)
@@ -187,12 +230,13 @@ def main():
                 # Generate synthetic samples to balance the dataset
                 feature_names = [col for col in df_normalized.columns if col != args.target_column]
                 synthetic_samples = generator.sample(samples_needed, feature_names)
+                synthetic_samples = snap_discrete_columns(synthetic_samples, df_minority[feature_names])
                 synthetic_samples[args.target_column] = 1
                 
                 # Save comparison plots
                 generator.compare_distributions(df_minority[feature_names], synthetic_samples[feature_names], 
                                                save_path=os.path.join(args.output_dir, 'distribution_comparison.png'))
-                generator.compare_correlations(df_normalized, pd.concat([df_normalized, synthetic_samples], ignore_index=True), 
+                generator.compare_correlations(df_minority[feature_names], synthetic_samples[feature_names],
                                               save_path=os.path.join(args.output_dir, 'correlation_comparison.png'))
                 
                 # Combine with original data
@@ -208,16 +252,27 @@ def main():
     # Train XGBoost model on balanced dataset
     print("\n[6/8] Training XGBoost model...")
     model = XGBoostModel()
-    training_results = model.train(X, y, params=best_params, cv=10)
-    
-    # Save model
+    training_results = model.train(X, y, params=best_params, cv=args.cv_folds,
+                                   X_test=X_test, y_test=y_test)
+
+    # Save model and the preprocessing needed to score new raw inputs (used by the app)
     model.save_model(os.path.join(args.output_dir, 'xgboost_model.pkl'))
-    
-    # Evaluation on balanced dataset
-    print("\n[7/8] Model evaluation...")
+    joblib.dump({
+        'feature_engineer': feature_engineer,
+        'normalizer': normalizer,
+        'selected_features': selected_features,
+        'target_column': args.target_column,
+        'raw_columns': [c for c in df.columns if c != args.target_column],
+        'raw_feature_ranges': {c: (float(df_clean[c].min()), float(df_clean[c].max()), float(df_clean[c].median()))
+                               for c in df_clean.columns if c != args.target_column
+                               and pd.api.types.is_numeric_dtype(df_clean[c])},
+    }, os.path.join(args.output_dir, 'preprocessor.pkl'))
+    print(f"Preprocessor saved to {os.path.join(args.output_dir, 'preprocessor.pkl')}")
+
+    # Evaluation on the held-out real test set
+    print("\n[7/8] Model evaluation (held-out real test set)...")
     metrics_calc = MetricsCalculator()
-    
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
     y_pred = model.predict(X_test)
     y_proba = model.predict_proba(X_test)[:, 1]
     
@@ -241,7 +296,7 @@ def main():
     if args.external_validation:
         print("\n[External] External validation on Framingham dataset...")
         try:
-            df_external = pd.read_csv(args.external_validation)
+            df_external = pd.read_csv(args.external_validation, sep=None, engine='python')
             
             # Preprocess external data
             df_external = cleaner.transform(df_external, args.target_column)

@@ -28,8 +28,10 @@ class TabDDPMModel(nn.Module):
     Simplified TabDDPM model for tabular data generation.
     """
     
-    def __init__(self, input_dim: int, hidden_dim: int = 256, num_layers: int = 3):
+    def __init__(self, input_dim: int, hidden_dim: int = 256, num_layers: int = 3,
+                 num_timesteps: int = 1000):
         super(TabDDPMModel, self).__init__()
+        self.num_timesteps = num_timesteps
         
         layers = []
         layers.append(nn.Linear(input_dim + 1, hidden_dim))  # +1 for timestep
@@ -54,8 +56,10 @@ class TabDDPMModel(nn.Module):
         Returns:
             Predicted noise
         """
-        # Concatenate data with timestep (add timestep as a single feature)
-        t = t.unsqueeze(-1)  # Shape: (batch_size, 1)
+        # Concatenate data with timestep (add timestep as a single feature).
+        # Scale t to [0, 1] so it is on the same scale as the standardized features;
+        # raw integer timesteps (up to 999) would dominate the first layer.
+        t = (t.float() / self.num_timesteps).unsqueeze(-1)  # Shape: (batch_size, 1)
         x_t = torch.cat([x, t], dim=-1)  # Shape: (batch_size, input_dim + 1)
         
         return self.network(x_t)
@@ -195,7 +199,7 @@ class TabDDPMTrainer:
         
         # Initialize model
         input_dim = data.shape[1]
-        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers).to(self.device)
+        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers, self.num_timesteps).to(self.device)
         
         # Optimizer
         optimizer = torch.optim.Adam(self.model.parameters(), lr=self.learning_rate)
@@ -283,7 +287,7 @@ class TabDDPMTrainer:
         
         # Initialize model and load state
         input_dim = len(self.feature_means)
-        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers).to(self.device)
+        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers, self.num_timesteps).to(self.device)
         self.model.load_state_dict(model_data['model_state_dict'])
         
         print(f"Model loaded from {filepath}")

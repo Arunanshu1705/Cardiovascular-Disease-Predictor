@@ -202,7 +202,7 @@ class TabDDPMGenerator:
         n_rows = (len(common_cols) + n_cols - 1) // n_cols
         
         fig, axes = plt.subplots(n_rows, n_cols, figsize=(18, 6 * n_rows))
-        axes = axes.flatten() if n_rows > 1 else [axes]
+        axes = np.atleast_1d(axes).flatten()
         
         for idx, col in enumerate(common_cols):
             ax = axes[idx]

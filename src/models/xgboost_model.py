@@ -29,59 +29,60 @@ class XGBoostModel:
               y: pd.Series,
               params: Optional[Dict] = None,
               test_size: float = 0.2,
-              cv: int = 10) -> Dict:
+              cv: int = 10,
+              X_test: Optional[pd.DataFrame] = None,
+              y_test: Optional[pd.Series] = None) -> Dict:
         """
         Train XGBoost model with optional cross-validation.
-        
+
         Args:
             X: Feature DataFrame
             y: Target Series
             params: XGBoost hyperparameters
-            test_size: Test set size for train-test split
+            test_size: Test set size for the internal train-test split
+                (ignored when X_test/y_test are given)
             cv: Number of cross-validation folds
-            
+            X_test, y_test: Optional held-out test set. When given, the model is
+                trained on all of X/y and evaluated on this set instead of an
+                internal split (use this to keep synthetic rows out of the test set).
+
         Returns:
             Dictionary with training results
         """
         self.feature_names = X.columns.tolist()
-        
+
         # Default parameters with regularization to prevent overfitting
-        if params is None:
-            params = {
-                'max_depth': 4,  # Restricted to prevent overly complex trees
-                'learning_rate': 0.1,
-                'n_estimators': 100,
-                'subsample': 0.8,
-                'colsample_bytree': 0.8,
-                'gamma': 0,
-                'min_child_weight': 1,
-                'reg_alpha': 0.5,  # Increased L1 regularization
-                'reg_lambda': 2.0,  # Increased L2 regularization
-                'random_state': self.random_state,
-                'eval_metric': 'logloss',
-                'n_jobs': -1
-            }
-        
+        default_params = {
+            'max_depth': 4,  # Restricted to prevent overly complex trees
+            'learning_rate': 0.1,
+            'n_estimators': 100,
+            'subsample': 0.8,
+            'colsample_bytree': 0.8,
+            'gamma': 0,
+            'min_child_weight': 1,
+            'reg_alpha': 0.5,  # Increased L1 regularization
+            'reg_lambda': 2.0,  # Increased L2 regularization
+            'random_state': self.random_state,
+            'eval_metric': 'logloss',
+            'n_jobs': -1
+        }
+        # Copy so the caller's dict is not mutated, and keep reproducibility
+        # settings when only tuned hyperparameters are passed in.
+        params = {**default_params, **(params or {})}
+
         # Add class weight for imbalanced datasets
-        params['scale_pos_weight'] = (len(y) - y.sum()) / max(y.sum(), 1)
-        
-        # Train-test split
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=test_size, random_state=self.random_state, stratify=y
-        )
-        
-        # Initialize and train model with early stopping
-        self.model = XGBClassifier(**params)
-        
-        # Use early stopping if n_estimators is large enough
-        if params.get('n_estimators', 100) > 50:
-            self.model.fit(
-                X_train, y_train,
-                eval_set=[(X_test, y_test)],
-                verbose=False
-            )
+        params['scale_pos_weight'] = float((len(y) - y.sum()) / max(y.sum(), 1))
+
+        if X_test is not None and y_test is not None:
+            X_train, y_train = X, y
+            X_test = X_test[self.feature_names]
         else:
-            self.model.fit(X_train, y_train)
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=test_size, random_state=self.random_state, stratify=y
+            )
+
+        self.model = XGBClassifier(**params)
+        self.model.fit(X_train, y_train)
         
         # Predictions
         y_train_pred = self.model.predict(X_train)
