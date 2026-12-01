@@ -28,6 +28,8 @@ HeartDiseasePrediction/
 │   ├── EDA.ipynb
 │
 ├── src/
+│   ├── pipeline.py
+│   │
 │   ├── preprocessing/
 │   │   ├── data_cleaning.py
 │   │   ├── outlier_removal.py
@@ -45,6 +47,7 @@ HeartDiseasePrediction/
 │   │   ├── genetic_algorithm.py
 │   │   ├── particle_swarm.py
 │   │   ├── ga_pso_hybrid.py
+│   │   ├── fitness.py
 │   │
 │   ├── models/
 │   │   ├── xgboost_model.py
@@ -62,6 +65,9 @@ HeartDiseasePrediction/
 │
 ├── app/
 │   ├── streamlit_app.py
+│
+├── tests/
+│   ├── test_no_leakage.py
 │
 ├── main.py
 ├── run_ablation.py
@@ -120,7 +126,7 @@ Every fitted step uses training rows only. The same function (`prepare_split` in
       gender, height, weight, blood pressure, cholesterol, glucose, smoking, alcohol, physical activity)
     - Inputs go through the same feature engineering and scaling as in training, using
       `preprocessor.pkl`, which `main.py` saves next to the model
-    - Output: Risk Score, Probability, Prediction, SHAP Explanation
+    - Output: Prediction, Probability, Risk Level, SHAP Explanation
 
 ## Installation
 
@@ -150,15 +156,28 @@ python -m venv .venv
 
 The project has two parts:
 
-- **Backend (training pipeline):** `main.py` trains the model and writes it to an output folder.
-  It writes `xgboost_model.pkl`, `preprocessor.pkl`, plots and optimization history.
-- **Frontend (dashboard):** the Streamlit app loads that model and makes predictions.
+- **Backend (training pipeline):** `main.py` trains a model and saves it to an output folder.
+- **Frontend (dashboard):** the Streamlit app loads a saved model and makes predictions.
   There is no separate API server.
 
-Train the model first, then start the dashboard.
-
 The commands below are for Windows PowerShell, run from the project folder. On macOS/Linux,
-replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
+replace `.venv\Scripts\python.exe` with `.venv/bin/python`, and the line-ending backtick with `\`.
+
+### Quick start
+
+```powershell
+# 1. Train a model (under a minute)
+.venv\Scripts\python.exe main.py --output_dir results_pkiohd
+
+# 2. Start the dashboard
+.venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
+```
+
+3. Open http://localhost:8501, set **Model Path** in the sidebar to
+   `results_pkiohd/xgboost_model.pkl` and press Enter.
+4. Fill in the patient details and click **Predict Heart Disease Risk**.
+
+Press `Ctrl+C` in the terminal to stop the dashboard.
 
 > **Windows tip:** run tools as `python.exe -m <tool>` (for example `-m streamlit`, `-m pip`,
 > `-m jupyter`) rather than `streamlit.exe` or `pip.exe`. This works without activating the venv,
@@ -167,22 +186,48 @@ replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 
 ### 1. Run the training pipeline (backend)
 
+**PKIOHD** (default dataset)
+
 ```powershell
-# Baseline: XGBoost only
-.venv\Scripts\python.exe main.py
+# XGBoost only
+.venv\Scripts\python.exe main.py --output_dir results_pkiohd
 
-# Full model: diffusion + GA-PSO optimization (can take many hours with the defaults)
-.venv\Scripts\python.exe main.py --use_diffusion --use_optimization
-
-# Faster trial run of the full model with a smaller search budget
-.venv\Scripts\python.exe main.py --use_diffusion --use_optimization `
-    --ga_population 20 --ga_generations 10 --pso_particles 10 --pso_iterations 10 --opt_cv_folds 3
-
-# Framingham dataset
-.venv\Scripts\python.exe main.py --data_path data/framingham.csv --target_column TenYearCHD
+# GA-PSO + XGBoost
+.venv\Scripts\python.exe main.py --use_optimization --output_dir results_pkiohd_gapso
 ```
 
-Results go to `results/` by default. Use `--output_dir <folder>` to keep runs separate.
+`--use_diffusion` has no effect on PKIOHD, because its positive class is not the minority.
+
+**Framingham**
+
+```powershell
+# XGBoost only
+.venv\Scripts\python.exe main.py --data_path data/framingham.csv --target_column TenYearCHD `
+    --output_dir results_framingham
+
+# Full pipeline: Diffusion + GA-PSO + XGBoost (several hours with the default search size)
+.venv\Scripts\python.exe main.py --data_path data/framingham.csv --target_column TenYearCHD `
+    --use_diffusion --use_optimization --output_dir results_framingham_full
+
+# Full pipeline with a smaller search
+.venv\Scripts\python.exe main.py --data_path data/framingham.csv --target_column TenYearCHD `
+    --use_diffusion --use_optimization --output_dir results_framingham_small `
+    --ga_population 20 --ga_generations 10 --pso_particles 10 --pso_iterations 10
+```
+
+Without `--output_dir`, results are written to `results/` and replace files already there.
+
+Each output folder contains:
+
+| File | Contents |
+|---|---|
+| `xgboost_model.pkl`, `preprocessor.pkl` | Model and preprocessing; the dashboard needs both |
+| `metrics.json` | Test metrics, CV AUC, selected features and parameters |
+| `test_predictions.npz` | Test labels and predicted probabilities |
+| `confusion_matrix.png`, `roc_curve.png`, `pr_curve.png` | Evaluation plots |
+| `shap_summary.png`, `shap_importance.png` | SHAP plots |
+| `ga_history.csv`, `pso_history.csv` | Search history (with `--use_optimization`) |
+| `distribution_comparison.png`, `correlation_comparison.png` | Real vs synthetic data (when diffusion runs) |
 
 Main options:
 
@@ -208,10 +253,27 @@ Main options:
 .venv\Scripts\python.exe -m streamlit run app/streamlit_app.py
 ```
 
-Then open http://localhost:8501. By default the app loads `results/xgboost_model.pkl`. If you
-trained into another folder, change **Model Path** in the sidebar. The folder must also contain
-`preprocessor.pkl`. Models trained before `preprocessor.pkl` existed still load, but the app
-shows a warning because their inputs are not scaled the same way as in training.
+The dashboard opens at http://localhost:8501. If that port is in use, add `--server.port 8502`.
+
+Set **Model Path** in the sidebar to the model you trained, for example
+`results_pkiohd/xgboost_model.pkl` or `results_framingham/xgboost_model.pkl`. The input fields
+change to match the dataset. If the box is left unchanged, the app loads `results/xgboost_model.pkl`.
+
+Use a model folder that contains `preprocessor.pkl`. Older models without it still load, but the app
+shows a warning and their predictions should not be relied on, because some inputs (such as
+Framingham cholesterol and glucose) are not in the units the model was trained on. Retrain instead.
+
+The probability is a model score and has not been calibrated. Training weights the classes equally,
+so on Framingham it will usually be higher than the actual 10-year risk.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `streamlit` is not recognized, or an Application Control policy blocks `streamlit.exe` | Use `python.exe -m streamlit run app/streamlit_app.py` with the venv's Python |
+| `No preprocessor.pkl found` warning | Retrain with `main.py` and select the new model in **Model Path** |
+| `WinError 4551` when loading torch | Application Control is blocking PyTorch. Run without `--use_diffusion`, or run on a machine where PyTorch is allowed. The dashboard does not need PyTorch |
+| Activation fails with "running scripts is disabled" | Activation is optional; use the `.venv\Scripts\python.exe` commands above |
 
 ### Other scripts
 
@@ -219,7 +281,8 @@ shows a warning because their inputs are not scaled the same way as in training.
 # Leakage checks (needs PyTorch)
 .venv\Scripts\python.exe tests/test_no_leakage.py
 
-# Ablation study: baseline, +diffusion, +GA-PSO, full model (Framingham dataset)
+# Ablation study on Framingham: baseline, +diffusion, +GA-PSO, full model
+# (needs PyTorch; uses the full search size, so it takes many hours)
 .venv\Scripts\python.exe run_ablation.py
 
 # Convergence plots from results/ga_history.csv and results/pso_history.csv
