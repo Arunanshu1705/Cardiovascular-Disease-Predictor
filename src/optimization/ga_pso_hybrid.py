@@ -70,7 +70,8 @@ class GAPSOHybridOptimizer:
                 X: pd.DataFrame, 
                 y: pd.Series, 
                 cv: int = 5, 
-                verbose: bool = True) -> Dict:
+                verbose: bool = True,
+                folds: Optional[list] = None) -> Dict:
         """
         Optimize XGBoost hyperparameters using hybrid GA-PSO approach.
         
@@ -79,6 +80,7 @@ class GAPSOHybridOptimizer:
             y: Target Series
             cv: Number of cross-validation folds
             verbose: Whether to print progress
+            folds: Prepared CV folds (src.pipeline.make_folds)
             
         Returns:
             Best parameter dictionary
@@ -91,14 +93,14 @@ class GAPSOHybridOptimizer:
             print("-" * 60)
         
         # Phase 1: GA for global exploration
-        self.ga_params = self.ga_optimizer.optimize(X, y, cv, verbose)
+        self.ga_params = self.ga_optimizer.optimize(X, y, cv, verbose, folds=folds)
         
         if verbose:
             print("\nPhase 2: Particle Swarm Optimization (Local Refinement)")
             print("-" * 60)
         
         # Phase 2: PSO for local refinement around GA best
-        self.pso_params = self.pso_optimizer.optimize(X, y, cv, self.ga_params, verbose)
+        self.pso_params = self.pso_optimizer.optimize(X, y, cv, self.ga_params, verbose, folds=folds)
         
         # Compare results and select best
         if self.ga_optimizer.best_score >= self.pso_optimizer.best_score:

@@ -1,0 +1,107 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Detected potential delimiter issue, trying comma delimiter...
+Dataset shape: (4240, 16)
+Columns: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'TenYearCHD']
+
+[2/8] Data preprocessing...
+Removed 0 duplicate rows (0.00%)
+Skipping outlier removal for Framingham dataset to preserve minority class.
+
+[2.5/8] Feature engineering...
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Class distribution after preprocessing: {0: 3596, 1: 644}
+Train/test split (real data): 3392 / 848
+Cleaned training set shape: (3392, 20)
+
+[4/8] Feature selection...
+Selected top 15 features by importance: ['prevalentHyp', 'age', 'BP_CATEGORY', 'male', 'AGE_GROUP', 'cigsPerDay', 'sysBP', 'BPMeds', 'glucose', 'RISK_SCORE', 'PULSE_PRESSURE', 'prevalentStroke', 'diaBP', 'education', 'totChol']
+Selected 15 features
+Class distribution: {0: 2877, 1: 515}
+
+[5/8] GA-PSO hyperparameter optimization...
+============================================================
+GA-PSO Hybrid Optimization
+============================================================
+
+Phase 1: Genetic Algorithm (Global Exploration)
+------------------------------------------------------------
+Starting Genetic Algorithm optimization...
+Population size: 20, Generations: 10
+Generation 5/10
+Best Score: 0.7235
+Average Score: 0.7186
+Generation 10/10
+Best Score: 0.7237
+Average Score: 0.7234
+
+Optimization completed!
+Best Score: 0.7237
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.015169355692574452, 'n_estimators': 312, 'subsample': 0.8456002891977467, 'colsample_bytree': 0.7399556872705874, 'gamma': 0.2551555939741602, 'min_child_weight': 5, 'reg_alpha': 0.3821190242695953, 'reg_lambda': 2.624866646529292}
+
+Phase 2: Particle Swarm Optimization (Local Refinement)
+------------------------------------------------------------
+Starting Particle Swarm Optimization...
+Particles: 10, Iterations: 10
+Initial parameters from GA: {'max_depth': 3, 'learning_rate': 0.015169355692574452, 'n_estimators': 312, 'subsample': 0.8456002891977467, 'colsample_bytree': 0.7399556872705874, 'gamma': 0.2551555939741602, 'min_child_weight': 5, 'reg_alpha': 0.3821190242695953, 'reg_lambda': 2.624866646529292}
+Iteration 10/10
+Best Score: 0.7231
+Average Score: 0.7224
+
+Optimization completed!
+Best Score: 0.7231
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.01604480022128448, 'n_estimators': 296, 'subsample': 0.8626514601464293, 'colsample_bytree': 0.7758050655944266, 'gamma': 0.9011023278917445, 'min_child_weight': 4, 'reg_alpha': 0.6181441061989992, 'reg_lambda': 4.2390048799904125}
+
+GA parameters selected as final parameters.
+
+============================================================
+Hybrid Optimization Completed
+============================================================
+Final Best Score: 0.7237
+Final Best Parameters: {'max_depth': 3, 'learning_rate': 0.015169355692574452, 'n_estimators': 312, 'subsample': 0.8456002891977467, 'colsample_bytree': 0.7399556872705874, 'gamma': 0.2551555939741602, 'min_child_weight': 5, 'reg_alpha': 0.3821190242695953, 'reg_lambda': 2.624866646529292}
+GA Score: 0.7237
+PSO Score: 0.7231
+
+[6/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.7058, Train AUC: 0.7984
+Test Accuracy: 0.6592, Test AUC: 0.6843
+CV AUC: 0.7269 (+/- 0.0299)
+Model saved to results_run_2026-12-01/framingham_gapso_reduced\xgboost_model.pkl
+Preprocessor saved to results_run_2026-12-01/framingham_gapso_reduced\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.6592
+precision           : 0.2403
+recall              : 0.5736
+f1_score            : 0.3387
+specificity         : 0.6745
+roc_auc             : 0.6843
+mcc                 : 0.1853
+============================================================
+
+Confusion matrix saved to results_run_2026-12-01/framingham_gapso_reduced\confusion_matrix.png
+ROC curve saved to results_run_2026-12-01/framingham_gapso_reduced\roc_curve.png
+Precision-recall curve saved to results_run_2026-12-01/framingham_gapso_reduced\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_run_2026-12-01/framingham_gapso_reduced\shap_summary.png
+SHAP feature importance plot saved to results_run_2026-12-01/framingham_gapso_reduced\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_run_2026-12-01/framingham_gapso_reduced
+============================================================

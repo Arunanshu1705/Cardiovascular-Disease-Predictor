@@ -75,6 +75,7 @@ class TabDDPMGenerator:
             DataFrame with synthetic samples
         """
         self.model.eval()
+        torch.manual_seed(self.trainer.random_state)
         
         # Start from random noise
         shape = (num_samples, len(self.feature_means))
@@ -145,8 +146,8 @@ class TabDDPMGenerator:
         
         return balanced_df
     
-    def compare_distributions(self, 
-                             real_data: pd.DataFrame, 
+    @staticmethod
+    def compare_distributions(real_data: pd.DataFrame, 
                              synthetic_data: pd.DataFrame,
                              save_path: Optional[str] = None):
         """
@@ -202,7 +203,7 @@ class TabDDPMGenerator:
         n_rows = (len(common_cols) + n_cols - 1) // n_cols
         
         fig, axes = plt.subplots(n_rows, n_cols, figsize=(18, 6 * n_rows))
-        axes = axes.flatten() if n_rows > 1 else [axes]
+        axes = np.atleast_1d(axes).flatten()
         
         for idx, col in enumerate(common_cols):
             ax = axes[idx]
@@ -279,8 +280,8 @@ class TabDDPMGenerator:
         
         plt.close()
     
-    def compare_correlations(self,
-                           real_data: pd.DataFrame,
+    @staticmethod
+    def compare_correlations(real_data: pd.DataFrame,
                            synthetic_data: pd.DataFrame,
                            save_path: Optional[str] = None):
         """

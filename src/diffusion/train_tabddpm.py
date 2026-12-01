@@ -28,8 +28,10 @@ class TabDDPMModel(nn.Module):
     Simplified TabDDPM model for tabular data generation.
     """
     
-    def __init__(self, input_dim: int, hidden_dim: int = 256, num_layers: int = 3):
+    def __init__(self, input_dim: int, hidden_dim: int = 256, num_layers: int = 3,
+                 num_timesteps: int = 1000):
         super(TabDDPMModel, self).__init__()
+        self.num_timesteps = num_timesteps
         
         layers = []
         layers.append(nn.Linear(input_dim + 1, hidden_dim))  # +1 for timestep
@@ -54,8 +56,10 @@ class TabDDPMModel(nn.Module):
         Returns:
             Predicted noise
         """
-        # Concatenate data with timestep (add timestep as a single feature)
-        t = t.unsqueeze(-1)  # Shape: (batch_size, 1)
+        # Concatenate data with timestep (add timestep as a single feature).
+        # Scale t to [0, 1] so it is on the same scale as the standardized features;
+        # raw integer timesteps (up to 999) would dominate the first layer.
+        t = (t.float() / self.num_timesteps).unsqueeze(-1)  # Shape: (batch_size, 1)
         x_t = torch.cat([x, t], dim=-1)  # Shape: (batch_size, input_dim + 1)
         
         return self.network(x_t)
@@ -74,7 +78,8 @@ class TabDDPMTrainer:
                  num_layers: int = 3,
                  learning_rate: float = 0.001,
                  batch_size: int = 64,
-                 epochs: int = 100):
+                 epochs: int = 100,
+                 random_state: int = 42):
         """
         Initialize TabDDPM Trainer.
         
@@ -87,6 +92,7 @@ class TabDDPMTrainer:
             learning_rate: Learning rate for optimizer
             batch_size: Batch size for training
             epochs: Number of training epochs
+            random_state: Seed for weight init, batching, noise and sampling
         """
         self.num_timesteps = num_timesteps
         self.beta_start = beta_start
@@ -96,6 +102,7 @@ class TabDDPMTrainer:
         self.learning_rate = learning_rate
         self.batch_size = batch_size
         self.epochs = epochs
+        self.random_state = random_state
         
         self.model = None
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -181,6 +188,8 @@ class TabDDPMTrainer:
         if target_column and target_column in df.columns:
             df = df.drop(columns=[target_column])
         
+        torch.manual_seed(self.random_state)
+
         # Convert to numpy
         data = df.values.astype(np.float32)
         
@@ -195,7 +204,7 @@ class TabDDPMTrainer:
         
         # Initialize model
         input_dim = data.shape[1]
-        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers).to(self.device)
+        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers, self.num_timesteps).to(self.device)
         
         # Optimizer
         optimizer = torch.optim.Adam(self.model.parameters(), lr=self.learning_rate)
@@ -283,7 +292,7 @@ class TabDDPMTrainer:
         
         # Initialize model and load state
         input_dim = len(self.feature_means)
-        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers).to(self.device)
+        self.model = TabDDPMModel(input_dim, self.hidden_dim, self.num_layers, self.num_timesteps).to(self.device)
         self.model.load_state_dict(model_data['model_state_dict'])
         
         print(f"Model loaded from {filepath}")

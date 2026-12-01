@@ -33,7 +33,21 @@ class OutlierRemover:
         self.n_neighbors = n_neighbors
         self.outlier_mask = None
         self.removed_indices = None
-    
+
+    @staticmethod
+    def continuous_columns(df: pd.DataFrame, exclude: Optional[list] = None,
+                           max_discrete_unique: int = 10) -> list:
+        """
+        Numeric columns suitable for outlier detection.
+
+        Binary and low-cardinality ordinal columns (e.g. SMOKE, GLUCOSE 1-3) are
+        excluded: their IQR is often 0, so every non-modal value would be flagged
+        as an outlier and an entire category would be dropped.
+        """
+        exclude = set(exclude or [])
+        return [col for col in df.select_dtypes(include=[np.number]).columns
+                if col not in exclude and df[col].nunique(dropna=True) > max_discrete_unique]
+
     def detect_zscore_outliers(self, df: pd.DataFrame, columns: Optional[list] = None) -> pd.Series:
         """
         Detect outliers using Z-Score method.
@@ -146,17 +160,23 @@ class OutlierRemover:
         
         return outlier_mask
     
-    def fit(self, df: pd.DataFrame, columns: Optional[list] = None) -> 'OutlierRemover':
+    def fit(self, df: pd.DataFrame, columns: Optional[list] = None,
+            target_column: Optional[str] = None) -> 'OutlierRemover':
         """
         Fit the outlier remover on the dataset.
-        
+
         Args:
             df: Input DataFrame
-            columns: List of columns to check for outliers
-            
+            columns: List of columns to check for outliers (default: continuous
+                numeric columns, excluding the target)
+            target_column: Target column, never used for outlier detection
+
         Returns:
             self: Fitted OutlierRemover instance
         """
+        if columns is None:
+            columns = self.continuous_columns(df, exclude=[target_column] if target_column else None)
+
         if self.method == 'zscore':
             self.outlier_mask = self.detect_zscore_outliers(df, columns)
         elif self.method == 'iqr':
@@ -203,18 +223,20 @@ class OutlierRemover:
         
         return df_cleaned, df_outliers
     
-    def fit_transform(self, df: pd.DataFrame, columns: Optional[list] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    def fit_transform(self, df: pd.DataFrame, columns: Optional[list] = None,
+                      target_column: Optional[str] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
         Fit and transform in one step.
-        
+
         Args:
             df: Input DataFrame
             columns: List of columns to check for outliers
-            
+            target_column: Target column, never used for outlier detection
+
         Returns:
             Tuple of (cleaned DataFrame, removed outliers DataFrame)
         """
-        return self.fit(df, columns).transform(df)
+        return self.fit(df, columns, target_column).transform(df)
     
     def get_outlier_summary(self, df: pd.DataFrame) -> pd.DataFrame:
         """

@@ -11,10 +11,8 @@ matplotlib.use('Agg')  # Use non-interactive backend to avoid tkinter errors
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.models import XGBoostModel
-from src.explainability import SHAPAnalyzer
 import shap
 import matplotlib.pyplot as plt
-import seaborn as sns
 
 # Page configuration
 st.set_page_config(
@@ -59,155 +57,213 @@ st.markdown('<div class="main-header">❤️ Heart Disease Prediction</div>', un
 st.sidebar.header("Model Configuration")
 
 # Model path
-model_path = st.sidebar.text_input("Model Path", "results_framingham/xgboost_model.pkl")
+model_path = st.sidebar.text_input("Model Path", "results/xgboost_model.pkl")
 
-# Load model
+# Caches are keyed by path AND modification time, so switching to another model or
+# retraining into the same folder never reuses the previous model or its explainer.
+def file_version(path):
+    return os.path.getmtime(path) if os.path.exists(path) else None
+
 @st.cache_resource
-def load_model(model_path):
-    try:
-        model = XGBoostModel()
-        model.load_model(model_path)
-        return model
-    except Exception as e:
-        st.error(f"Error loading model: {e}")
-        return None
+def load_model(model_path, version):
+    model = XGBoostModel()
+    model.load_model(model_path)
+    return model
 
-# Cache SHAP explainer (expensive operation) separately from SHAP values
 @st.cache_resource
-def get_shap_explainer(_model):
-    try:
-        explainer = shap.TreeExplainer(_model)
-        return explainer
-    except Exception as e:
-        return None
+def load_preprocessor(path, version):
+    """Preprocessing saved by main.py next to the model (feature engineering + scaler)."""
+    return joblib.load(path) if version is not None else None
 
-model = load_model(model_path)
+@st.cache_resource
+def get_shap_explainer(model_path, version, _model):
+    return shap.TreeExplainer(_model)
 
-if model is None:
+model_version = file_version(model_path)
+try:
+    model = load_model(model_path, model_version)
+except Exception as e:
+    st.error(f"Error loading model: {e}")
     st.warning("Please provide a valid model path or train the model first using main.py")
     st.stop()
+
+preprocessor_path = os.path.join(os.path.dirname(model_path), 'preprocessor.pkl')
+preprocessor = load_preprocessor(preprocessor_path, file_version(preprocessor_path))
 
 # Feature input section
 st.header("Patient Information")
 
-# Get model features to determine which inputs to show
-model_features = model.feature_names or []
+YES_NO_COLUMNS = {
+    'SMOKE': 'Smoking', 'currentSmoker': 'Smoking', 'ALCOHOL': 'Alcohol Intake',
+    'PHYSICAL_ACTIVITY': 'Physically Active', 'BPMeds': 'Blood Pressure Medication',
+    'prevalentStroke': 'History of Stroke', 'prevalentHyp': 'History of Hypertension',
+    'diabetes': 'Diabetes',
+}
+LEVEL_COLUMNS = {'CHOLESTEROL': 'Cholesterol Level', 'GLUCOSE': 'Glucose Level'}
+NUMERIC_LABELS = {
+    'AGE': 'Age (years)', 'age': 'Age (years)', 'HEIGHT': 'Height (cm)', 'WEIGHT': 'Weight (kg)',
+    'AP_HIGH': 'Systolic Blood Pressure', 'sysBP': 'Systolic Blood Pressure',
+    'AP_LOW': 'Diastolic Blood Pressure', 'diaBP': 'Diastolic Blood Pressure',
+    'BMI': 'BMI', 'heartRate': 'Heart Rate', 'totChol': 'Total Cholesterol (mg/dL)',
+    'glucose': 'Glucose (mg/dL)', 'cigsPerDay': 'Cigarettes per Day', 'education': 'Education Level',
+}
 
-# Create dynamic input fields based on model features
-input_data = {}
-col1, col2 = st.columns(2)
 
-with col1:
-    st.subheader("Demographics & Vitals")
-    if 'age' in model_features or 'AGE' in model_features:
-        age = st.slider("Age", 18, 100, 50)
-        input_data['age' if 'age' in model_features else 'AGE'] = age
-    
-    if 'male' in model_features or 'GENDER' in model_features:
-        gender = st.selectbox("Gender", ["Female", "Male"])
-        gender_num = 1 if gender == "Male" else 0
-        input_data['male' if 'male' in model_features else 'GENDER'] = gender_num
-    
-    if 'sysBP' in model_features or 'AP_HIGH' in model_features:
-        ap_high = st.slider("Systolic Blood Pressure", 90, 200, 120)
-        input_data['sysBP' if 'sysBP' in model_features else 'AP_HIGH'] = ap_high
-    
-    if 'diaBP' in model_features or 'AP_LOW' in model_features:
-        ap_low = st.slider("Diastolic Blood Pressure", 60, 140, 80)
-        input_data['diaBP' if 'diaBP' in model_features else 'AP_LOW'] = ap_low
-    
-    if 'BMI' in model_features:
-        bmi = st.slider("BMI", 15, 50, 25)
-        input_data['BMI'] = bmi
-    
-    if 'heartRate' in model_features:
-        heart_rate = st.slider("Heart Rate", 40, 200, 75)
-        input_data['heartRate'] = heart_rate
+def raw_input_widget(col, ranges):
+    """Widget for one raw dataset column, returning the value in the dataset's encoding."""
+    if col == 'GENDER':  # PKIOHD encoding: 1 = female, 2 = male
+        return 2 if st.selectbox("Gender", ["Female", "Male"]) == "Male" else 1
+    if col == 'male':  # Framingham encoding: 1 = male
+        return 1 if st.selectbox("Gender", ["Female", "Male"]) == "Male" else 0
+    if col in YES_NO_COLUMNS:
+        return 1 if st.selectbox(YES_NO_COLUMNS[col], ["No", "Yes"], key=col) == "Yes" else 0
+    if col in LEVEL_COLUMNS:
+        options = ["Normal", "Above Normal", "Well Above Normal"]
+        return options.index(st.selectbox(LEVEL_COLUMNS[col], options, key=col)) + 1
+    lo, hi, median = ranges.get(col, (0.0, 300.0, 0.0))
+    return st.number_input(NUMERIC_LABELS.get(col, col), min_value=float(lo), max_value=float(hi),
+                           value=float(median), key=col)
 
-with col2:
-    st.subheader("Lab Results & Lifestyle")
-    if 'totChol' in model_features or 'CHOLESTEROL' in model_features:
-        cholesterol = st.selectbox("Cholesterol Level", ["Normal", "Above Normal", "Well Above Normal"])
-        cholesterol_num = 1 if cholesterol == "Normal" else (2 if cholesterol == "Above Normal" else 3)
-        input_data['totChol' if 'totChol' in model_features else 'CHOLESTEROL'] = cholesterol_num
-    
-    if 'glucose' in model_features or 'GLUCOSE' in model_features:
-        glucose = st.selectbox("Glucose Level", ["Normal", "Above Normal", "Well Above Normal"])
-        glucose_num = 1 if glucose == "Normal" else (2 if glucose == "Above Normal" else 3)
-        input_data['glucose' if 'glucose' in model_features else 'GLUCOSE'] = glucose_num
-    
-    if 'currentSmoker' in model_features or 'SMOKE' in model_features:
-        smoking = st.selectbox("Smoking", ["No", "Yes"])
-        smoking_num = 1 if smoking == "Yes" else 0
-        input_data['currentSmoker' if 'currentSmoker' in model_features else 'SMOKE'] = smoking_num
-    
-    if 'BPMeds' in model_features:
-        bp_meds = st.selectbox("Blood Pressure Medication", ["No", "Yes"])
-        bp_meds_num = 1 if bp_meds == "Yes" else 0
-        input_data['BPMeds'] = bp_meds_num
-    
-    if 'prevalentStroke' in model_features:
-        stroke = st.selectbox("History of Stroke", ["No", "Yes"])
-        stroke_num = 1 if stroke == "Yes" else 0
-        input_data['prevalentStroke'] = stroke_num
-    
-    if 'prevalentHyp' in model_features:
-        hypertension = st.selectbox("History of Hypertension", ["No", "Yes"])
-        hypertension_num = 1 if hypertension == "Yes" else 0
-        input_data['prevalentHyp'] = hypertension_num
-    
-    if 'diabetes' in model_features:
-        diabetes = st.selectbox("Diabetes", ["No", "Yes"])
-        diabetes_num = 1 if diabetes == "Yes" else 0
-        input_data['diabetes'] = diabetes_num
-    
-    if 'education' in model_features:
-        education = st.slider("Education Level", 1, 4, 2)
-        input_data['education'] = education
-    
-    if 'cigsPerDay' in model_features:
-        cigs = st.slider("Cigarettes per Day", 0, 70, 0)
-        input_data['cigsPerDay'] = cigs
 
-# Create input DataFrame
-input_data = pd.DataFrame([input_data])
+if preprocessor is not None:
+    model_features = preprocessor['selected_features']
+    raw_columns = preprocessor['raw_columns']
+    ranges = preprocessor.get('raw_feature_ranges', {})
+    raw_values = {}
+    col1, col2 = st.columns(2)
+    for i, col in enumerate(raw_columns):
+        with (col1 if i % 2 == 0 else col2):
+            raw_values[col] = raw_input_widget(col, ranges)
+    raw_df = pd.DataFrame([raw_values])
+    engineered = preprocessor['feature_engineer'].transform(raw_df)
+    scaled = preprocessor['normalizer'].transform(engineered)
+    input_data = scaled
+    display_data = engineered
+else:
+    st.warning("No preprocessor.pkl found next to this model. Inputs are passed to the model "
+               "unscaled, which is only correct for models trained without normalization. "
+               "Re-run main.py to produce a matching preprocessor.pkl.")
 
-# Fill missing features with default values
-for feature in model_features:
-    if feature not in input_data.columns:
-        if feature in ['PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']:
-            # These are engineered features - calculate them if possible
-            if feature == 'PULSE_PRESSURE' and 'sysBP' in input_data.columns and 'diaBP' in input_data.columns:
-                input_data['PULSE_PRESSURE'] = input_data['sysBP'] - input_data['diaBP']
-            elif feature == 'AGE_GROUP' and 'age' in input_data.columns:
-                def categorize_age(age):
-                    if age < 30: return 0
-                    elif age < 40: return 1
-                    elif age < 50: return 2
-                    elif age < 60: return 3
-                    elif age < 70: return 4
-                    else: return 5
-                input_data['AGE_GROUP'] = input_data['age'].apply(categorize_age)
-            elif feature == 'BP_CATEGORY' and 'sysBP' in input_data.columns and 'diaBP' in input_data.columns:
-                def categorize_bp(row):
-                    systolic = row['sysBP']
-                    diastolic = row['diaBP']
-                    if systolic < 120 and diastolic < 80: return 0
-                    elif systolic < 140 or diastolic < 90: return 1
-                    elif systolic < 160 or diastolic < 100: return 2
-                    else: return 3
-                input_data['BP_CATEGORY'] = input_data.apply(categorize_bp, axis=1)
-            elif feature == 'RISK_SCORE' and 'totChol' in input_data.columns and 'glucose' in input_data.columns and 'age' in input_data.columns:
-                def calculate_risk_score(row):
-                    cholesterol_score = (row['totChol'] - 1) / 2
-                    glucose_score = (row['glucose'] - 1) / 2
-                    age_score = row['age'] / 100
-                    return cholesterol_score + glucose_score + age_score
-                input_data['RISK_SCORE'] = input_data.apply(calculate_risk_score, axis=1)
+    # Get model features to determine which inputs to show
+    model_features = model.feature_names or []
+
+    # Create dynamic input fields based on model features
+    input_data = {}
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.subheader("Demographics & Vitals")
+        if 'age' in model_features or 'AGE' in model_features:
+            age = st.slider("Age", 18, 100, 50)
+            input_data['age' if 'age' in model_features else 'AGE'] = age
+    
+        if 'male' in model_features or 'GENDER' in model_features:
+            gender = st.selectbox("Gender", ["Female", "Male"])
+            gender_num = 1 if gender == "Male" else 0
+            input_data['male' if 'male' in model_features else 'GENDER'] = gender_num
+    
+        if 'sysBP' in model_features or 'AP_HIGH' in model_features:
+            ap_high = st.slider("Systolic Blood Pressure", 90, 200, 120)
+            input_data['sysBP' if 'sysBP' in model_features else 'AP_HIGH'] = ap_high
+    
+        if 'diaBP' in model_features or 'AP_LOW' in model_features:
+            ap_low = st.slider("Diastolic Blood Pressure", 60, 140, 80)
+            input_data['diaBP' if 'diaBP' in model_features else 'AP_LOW'] = ap_low
+    
+        if 'BMI' in model_features:
+            bmi = st.slider("BMI", 15, 50, 25)
+            input_data['BMI'] = bmi
+    
+        if 'heartRate' in model_features:
+            heart_rate = st.slider("Heart Rate", 40, 200, 75)
+            input_data['heartRate'] = heart_rate
+
+    with col2:
+        st.subheader("Lab Results & Lifestyle")
+        if 'totChol' in model_features or 'CHOLESTEROL' in model_features:
+            cholesterol = st.selectbox("Cholesterol Level", ["Normal", "Above Normal", "Well Above Normal"])
+            cholesterol_num = 1 if cholesterol == "Normal" else (2 if cholesterol == "Above Normal" else 3)
+            input_data['totChol' if 'totChol' in model_features else 'CHOLESTEROL'] = cholesterol_num
+    
+        if 'glucose' in model_features or 'GLUCOSE' in model_features:
+            glucose = st.selectbox("Glucose Level", ["Normal", "Above Normal", "Well Above Normal"])
+            glucose_num = 1 if glucose == "Normal" else (2 if glucose == "Above Normal" else 3)
+            input_data['glucose' if 'glucose' in model_features else 'GLUCOSE'] = glucose_num
+    
+        if 'currentSmoker' in model_features or 'SMOKE' in model_features:
+            smoking = st.selectbox("Smoking", ["No", "Yes"])
+            smoking_num = 1 if smoking == "Yes" else 0
+            input_data['currentSmoker' if 'currentSmoker' in model_features else 'SMOKE'] = smoking_num
+    
+        if 'BPMeds' in model_features:
+            bp_meds = st.selectbox("Blood Pressure Medication", ["No", "Yes"])
+            bp_meds_num = 1 if bp_meds == "Yes" else 0
+            input_data['BPMeds'] = bp_meds_num
+    
+        if 'prevalentStroke' in model_features:
+            stroke = st.selectbox("History of Stroke", ["No", "Yes"])
+            stroke_num = 1 if stroke == "Yes" else 0
+            input_data['prevalentStroke'] = stroke_num
+    
+        if 'prevalentHyp' in model_features:
+            hypertension = st.selectbox("History of Hypertension", ["No", "Yes"])
+            hypertension_num = 1 if hypertension == "Yes" else 0
+            input_data['prevalentHyp'] = hypertension_num
+    
+        if 'diabetes' in model_features:
+            diabetes = st.selectbox("Diabetes", ["No", "Yes"])
+            diabetes_num = 1 if diabetes == "Yes" else 0
+            input_data['diabetes'] = diabetes_num
+    
+        if 'education' in model_features:
+            education = st.slider("Education Level", 1, 4, 2)
+            input_data['education'] = education
+    
+        if 'cigsPerDay' in model_features:
+            cigs = st.slider("Cigarettes per Day", 0, 70, 0)
+            input_data['cigsPerDay'] = cigs
+
+    # Create input DataFrame
+    input_data = pd.DataFrame([input_data])
+
+    # Fill missing features with default values
+    for feature in model_features:
+        if feature not in input_data.columns:
+            if feature in ['PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']:
+                # These are engineered features - calculate them if possible
+                if feature == 'PULSE_PRESSURE' and 'sysBP' in input_data.columns and 'diaBP' in input_data.columns:
+                    input_data['PULSE_PRESSURE'] = input_data['sysBP'] - input_data['diaBP']
+                elif feature == 'AGE_GROUP' and 'age' in input_data.columns:
+                    def categorize_age(age):
+                        if age < 30: return 0
+                        elif age < 40: return 1
+                        elif age < 50: return 2
+                        elif age < 60: return 3
+                        elif age < 70: return 4
+                        else: return 5
+                    input_data['AGE_GROUP'] = input_data['age'].apply(categorize_age)
+                elif feature == 'BP_CATEGORY' and 'sysBP' in input_data.columns and 'diaBP' in input_data.columns:
+                    def categorize_bp(row):
+                        systolic = row['sysBP']
+                        diastolic = row['diaBP']
+                        if systolic < 120 and diastolic < 80: return 0
+                        elif systolic < 140 or diastolic < 90: return 1
+                        elif systolic < 160 or diastolic < 100: return 2
+                        else: return 3
+                    input_data['BP_CATEGORY'] = input_data.apply(categorize_bp, axis=1)
+                elif feature == 'RISK_SCORE' and 'totChol' in input_data.columns and 'glucose' in input_data.columns and 'age' in input_data.columns:
+                    def calculate_risk_score(row):
+                        cholesterol_score = (row['totChol'] - 1) / 2
+                        glucose_score = (row['glucose'] - 1) / 2
+                        age_score = row['age'] / 100
+                        return cholesterol_score + glucose_score + age_score
+                    input_data['RISK_SCORE'] = input_data.apply(calculate_risk_score, axis=1)
+                else:
+                    input_data[feature] = 0
             else:
                 input_data[feature] = 0
-        else:
-            input_data[feature] = 0
+
+    display_data = input_data
 
 # Predict button
 if st.button("Predict Heart Disease Risk", type="primary"):
@@ -272,7 +328,7 @@ if st.button("Predict Heart Disease Risk", type="primary"):
     
     try:
         # Use cached SHAP explainer to prevent repeated fitting
-        explainer = get_shap_explainer(model.model)
+        explainer = get_shap_explainer(model_path, model_version, model.model)
         
         if explainer is None:
             st.warning("Could not initialize SHAP explainer")
@@ -294,7 +350,7 @@ if st.button("Predict Heart Disease Risk", type="primary"):
             st.stop()
         
         instance_shap = shap_values[0]
-        instance_data = prediction_data.iloc[0]
+        instance_data = display_data[model_features].iloc[0]
         base_value = explainer.expected_value
         
         # Handle base_value for binary classification (might be array)

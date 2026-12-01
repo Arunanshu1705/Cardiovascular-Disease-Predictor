@@ -1,0 +1,102 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Detected potential delimiter issue, trying comma delimiter...
+Dataset shape: (4240, 16)
+Columns: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'TenYearCHD']
+
+[2/8] Data preprocessing...
+Removed 0 duplicate rows (0.00%)
+Skipping outlier removal for Framingham dataset to preserve minority class.
+
+[2.5/8] Feature engineering...
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Class distribution after preprocessing: {0: 3596, 1: 644}
+Train/test split (real data): 3392 / 848
+Cleaned training set shape: (3392, 20)
+
+[3/8] Skipping synthetic data generation during optimization...
+Note: Synthetic data will be generated after optimization for final training only.
+      This prevents data leakage in cross-validation during optimization.
+
+[4/8] Feature selection...
+Selected top 15 features by importance: ['prevalentHyp', 'age', 'BP_CATEGORY', 'male', 'AGE_GROUP', 'cigsPerDay', 'sysBP', 'BPMeds', 'glucose', 'RISK_SCORE', 'PULSE_PRESSURE', 'prevalentStroke', 'diaBP', 'education', 'totChol']
+Selected 15 features
+Class distribution: {0: 2877, 1: 515}
+
+[5.5/8] Generating synthetic data for final model training...
+Training TabDDPM on cpu...
+Epoch [10/50], Loss: 0.3449
+Epoch [20/50], Loss: 0.3159
+Epoch [30/50], Loss: 0.3291
+Epoch [40/50], Loss: 0.2760
+Epoch [50/50], Loss: 0.2535
+Training completed!
+Mean absolute correlation difference: 0.1730
+Distribution similarity metrics:
+  male: KS stat=0.0114, p-value=1.0000, Wasserstein=0.0231
+  age: KS stat=0.0965, p-value=0.0007, Wasserstein=0.3188
+  education: KS stat=0.3528, p-value=0.0000, Wasserstein=0.4915
+  currentSmoker: KS stat=0.1875, p-value=0.0000, Wasserstein=0.3751
+  cigsPerDay: KS stat=0.4399, p-value=0.0000, Wasserstein=0.8918
+  BPMeds: KS stat=0.0180, p-value=0.9988, Wasserstein=0.1084
+  prevalentStroke: KS stat=0.0078, p-value=1.0000, Wasserstein=0.0973
+  prevalentHyp: KS stat=0.1084, p-value=0.0001, Wasserstein=0.2343
+  diabetes: KS stat=0.0058, p-value=1.0000, Wasserstein=0.0367
+  totChol: KS stat=0.2078, p-value=0.0000, Wasserstein=0.4533
+  sysBP: KS stat=0.1478, p-value=0.0000, Wasserstein=1.1892
+  diaBP: KS stat=0.1277, p-value=0.0000, Wasserstein=0.7872
+  BMI: KS stat=0.1264, p-value=0.0000, Wasserstein=0.3548
+  heartRate: KS stat=0.1977, p-value=0.0000, Wasserstein=0.4430
+  glucose: KS stat=0.2119, p-value=0.0000, Wasserstein=2.5722
+  PULSE_PRESSURE: KS stat=0.0993, p-value=0.0004, Wasserstein=0.8370
+  AGE_GROUP: KS stat=0.1310, p-value=0.0000, Wasserstein=0.3335
+  BP_CATEGORY: KS stat=0.1604, p-value=0.0000, Wasserstein=0.2643
+  RISK_SCORE: KS stat=0.0451, p-value=0.3451, Wasserstein=1.0688
+Distribution comparison saved to results_run_2026-12-01/framingham_diffusion\distribution_comparison.png
+Correlation comparison saved to results_run_2026-12-01/framingham_diffusion\correlation_comparison.png
+Mean absolute correlation difference: 0.1730
+Balanced dataset: 5754 samples (target ratio: 1.0:1)
+
+[6/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.9015, Train AUC: 0.9582
+Test Accuracy: 0.8019, Test AUC: 0.6482
+CV AUC: 0.9390 (+/- 0.1060)
+Model saved to results_run_2026-12-01/framingham_diffusion\xgboost_model.pkl
+Preprocessor saved to results_run_2026-12-01/framingham_diffusion\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.8019
+precision           : 0.2759
+recall              : 0.1860
+f1_score            : 0.2222
+specificity         : 0.9124
+roc_auc             : 0.6482
+mcc                 : 0.1165
+============================================================
+
+Confusion matrix saved to results_run_2026-12-01/framingham_diffusion\confusion_matrix.png
+ROC curve saved to results_run_2026-12-01/framingham_diffusion\roc_curve.png
+Precision-recall curve saved to results_run_2026-12-01/framingham_diffusion\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_run_2026-12-01/framingham_diffusion\shap_summary.png
+SHAP feature importance plot saved to results_run_2026-12-01/framingham_diffusion\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_run_2026-12-01/framingham_diffusion
+============================================================

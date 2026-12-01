@@ -1,0 +1,66 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Detected potential delimiter issue, trying comma delimiter...
+Dataset shape: (4240, 16)
+Columns: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'TenYearCHD']
+
+[2/8] Deduplication and train/test split...
+Removed 0 duplicate / unlabelled rows
+Class distribution: {0: 3596, 1: 644}
+Train/test split (real data): 3392 / 848
+
+[3/8] Preprocessing, feature selection and augmentation (fitted on training rows)...
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Selected top 15 features by correlation: ['age', 'AGE_GROUP', 'sysBP', 'PULSE_PRESSURE', 'BP_CATEGORY', 'prevalentHyp', 'diaBP', 'RISK_SCORE', 'glucose', 'BPMeds', 'diabetes', 'totChol', 'prevalentStroke', 'male', 'BMI']
+
+[5/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.8116, Train AUC: 0.9128
+Test Accuracy: 0.6698, Test AUC: 0.6341
+
+[6/8] Leak-free cross-validation...
+CV AUC: 0.6947 (+/- 0.0249)
+Model saved to results_leakfree_2026-12-01/framingham_1_baseline\xgboost_model.pkl
+Preprocessor saved to results_leakfree_2026-12-01/framingham_1_baseline\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.6698
+precision           : 0.2151
+recall              : 0.4419
+f1_score            : 0.2893
+specificity         : 0.7107
+roc_auc             : 0.6341
+mcc                 : 0.1182
+============================================================
+
+Confusion matrix saved to results_leakfree_2026-12-01/framingham_1_baseline\confusion_matrix.png
+ROC curve saved to results_leakfree_2026-12-01/framingham_1_baseline\roc_curve.png
+Precision-recall curve saved to results_leakfree_2026-12-01/framingham_1_baseline\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_leakfree_2026-12-01/framingham_1_baseline\shap_summary.png
+SHAP feature importance plot saved to results_leakfree_2026-12-01/framingham_1_baseline\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_leakfree_2026-12-01/framingham_1_baseline
+============================================================
