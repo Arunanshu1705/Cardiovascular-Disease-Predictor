@@ -1,0 +1,63 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Dataset shape: (68783, 12)
+Columns: ['AGE', 'GENDER', 'HEIGHT', 'WEIGHT', 'AP_HIGH', 'AP_LOW', 'CHOLESTEROL', 'GLUCOSE', 'SMOKE', 'ALCOHOL', 'PHYSICAL_ACTIVITY', 'CARDIO_DISEASE']
+
+[2/8] Data preprocessing...
+Removed 3820 duplicate rows (5.55%)
+Removed 6112 outlier rows (checked continuous columns: ['AGE', 'HEIGHT', 'WEIGHT', 'AP_HIGH', 'AP_LOW'])
+
+[2.5/8] Feature engineering...
+Added BMI feature from HEIGHT and WEIGHT
+Added PULSE_PRESSURE feature from AP_HIGH and AP_LOW
+Added AGE_GROUP feature from AGE
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['BMI', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Class distribution after preprocessing: {1: 29977, 0: 28874}
+Train/test split (real data): 47080 / 11771
+Cleaned training set shape: (47080, 17)
+
+[4/8] Feature selection...
+Selected top 15 features by importance: ['BP_CATEGORY', 'AP_HIGH', 'CHOLESTEROL', 'AP_LOW', 'AGE', 'PULSE_PRESSURE', 'RISK_SCORE', 'AGE_GROUP', 'SMOKE', 'PHYSICAL_ACTIVITY', 'ALCOHOL', 'GLUCOSE', 'BMI', 'WEIGHT', 'GENDER']
+Selected 15 features
+Class distribution: {1: 23981, 0: 23099}
+
+[6/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.7306, Train AUC: 0.8021
+Test Accuracy: 0.7308, Test AUC: 0.7966
+CV AUC: 0.7925 (+/- 0.0076)
+Model saved to results_run_2026-12-01/baseline\xgboost_model.pkl
+Preprocessor saved to results_run_2026-12-01/baseline\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.7308
+precision           : 0.7580
+recall              : 0.6926
+f1_score            : 0.7238
+specificity         : 0.7704
+roc_auc             : 0.7966
+mcc                 : 0.4640
+============================================================
+
+Confusion matrix saved to results_run_2026-12-01/baseline\confusion_matrix.png
+ROC curve saved to results_run_2026-12-01/baseline\roc_curve.png
+Precision-recall curve saved to results_run_2026-12-01/baseline\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_run_2026-12-01/baseline\shap_summary.png
+SHAP feature importance plot saved to results_run_2026-12-01/baseline\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_run_2026-12-01/baseline
+============================================================

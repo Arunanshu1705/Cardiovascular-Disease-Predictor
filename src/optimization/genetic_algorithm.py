@@ -1,9 +1,8 @@
 import numpy as np
 import pandas as pd
 from typing import Dict, Callable, Optional, Tuple
-from xgboost import XGBClassifier
-from sklearn.model_selection import cross_val_score, StratifiedKFold
 import random
+from .fitness import evaluate_population, plain_folds
 
 
 class GeneticAlgorithmOptimizer:
@@ -75,65 +74,6 @@ class GeneticAlgorithmOptimizer:
                     individual[param] = random.uniform(min_val, max_val)
             population.append(individual)
         return population
-    
-    def _evaluate_fitness(self, individual: dict, X: pd.DataFrame, y: pd.Series, cv: int = 5) -> float:
-        """
-        Evaluate fitness of an individual using cross-validation.
-        
-        Args:
-            individual: Parameter dictionary
-            X: Feature DataFrame
-            y: Target Series
-            cv: Number of cross-validation folds
-            
-        Returns:
-            ROC-AUC score
-        """
-        try:
-            # Use StratifiedKFold for balanced class distribution
-            skf = StratifiedKFold(n_splits=cv, shuffle=True, random_state=self.random_state)
-            scores = []
-            
-            for train_idx, val_idx in skf.split(X, y):
-                X_train_fold, X_val_fold = X.iloc[train_idx], X.iloc[val_idx]
-                y_train_fold, y_val_fold = y.iloc[train_idx], y.iloc[val_idx]
-                
-                # Calculate scale_pos_weight for class imbalance
-                scale_pos_weight = (len(y_train_fold) - y_train_fold.sum()) / max(y_train_fold.sum(), 1)
-                
-                model = XGBClassifier(
-                    max_depth=int(individual['max_depth']),
-                    learning_rate=individual['learning_rate'],
-                    n_estimators=int(individual['n_estimators']),
-                    subsample=individual['subsample'],
-                    colsample_bytree=individual['colsample_bytree'],
-                    gamma=individual['gamma'],
-                    min_child_weight=int(individual['min_child_weight']),
-                    reg_alpha=individual.get('reg_alpha', 0.1),
-                    reg_lambda=individual.get('reg_lambda', 1.0),
-                    scale_pos_weight=scale_pos_weight,
-                    random_state=self.random_state,
-                    eval_metric='logloss',
-                    n_jobs=1
-                )
-                
-                model.fit(X_train_fold, y_train_fold)
-                y_pred_proba = model.predict_proba(X_val_fold)[:, 1]
-                
-                from sklearn.metrics import roc_auc_score
-                fold_score = roc_auc_score(y_val_fold, y_pred_proba)
-                scores.append(fold_score)
-            
-            mean_score = np.mean(scores)
-            
-            # Handle NaN or invalid scores
-            if np.isnan(mean_score) or np.isinf(mean_score):
-                return 0.0
-            
-            return mean_score
-        except Exception as e:
-            print(f"Error evaluating individual: {e}")
-            return 0.0
     
     def _tournament_selection(self, population: list, fitness_scores: list) -> Dict:
         """
@@ -213,7 +153,8 @@ class GeneticAlgorithmOptimizer:
         
         return mutated
     
-    def optimize(self, X: pd.DataFrame, y: pd.Series, cv: int = 5, verbose: bool = True) -> Dict:
+    def optimize(self, X: pd.DataFrame, y: pd.Series, cv: int = 5, verbose: bool = True,
+                 folds: Optional[list] = None) -> Dict:
         """
         Optimize XGBoost hyperparameters using genetic algorithm.
         
@@ -222,10 +163,14 @@ class GeneticAlgorithmOptimizer:
             y: Target Series
             cv: Number of cross-validation folds
             verbose: Whether to print progress
+            folds: Prepared CV folds (src.pipeline.make_folds); built from X/y if omitted
             
         Returns:
             Best parameter dictionary
         """
+        if folds is None:
+            folds = plain_folds(X, y, cv, self.random_state)
+
         random.seed(self.random_state)
         np.random.seed(self.random_state)
         
@@ -238,11 +183,8 @@ class GeneticAlgorithmOptimizer:
         
         for generation in range(self.generations):
             # Evaluate fitness
-            fitness_scores = []
-            for individual in population:
-                score = self._evaluate_fitness(individual, X, y, cv)
-                fitness_scores.append(score)
-            
+            fitness_scores = evaluate_population(population, folds, self.random_state)
+
             # Track best
             best_idx = np.argmax(fitness_scores)
             if self.best_score is None or fitness_scores[best_idx] > self.best_score:

@@ -78,7 +78,8 @@ class TabDDPMTrainer:
                  num_layers: int = 3,
                  learning_rate: float = 0.001,
                  batch_size: int = 64,
-                 epochs: int = 100):
+                 epochs: int = 100,
+                 random_state: int = 42):
         """
         Initialize TabDDPM Trainer.
         
@@ -91,6 +92,7 @@ class TabDDPMTrainer:
             learning_rate: Learning rate for optimizer
             batch_size: Batch size for training
             epochs: Number of training epochs
+            random_state: Seed for weight init, batching, noise and sampling
         """
         self.num_timesteps = num_timesteps
         self.beta_start = beta_start
@@ -100,6 +102,7 @@ class TabDDPMTrainer:
         self.learning_rate = learning_rate
         self.batch_size = batch_size
         self.epochs = epochs
+        self.random_state = random_state
         
         self.model = None
         self.device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -185,6 +188,8 @@ class TabDDPMTrainer:
         if target_column and target_column in df.columns:
             df = df.drop(columns=[target_column])
         
+        torch.manual_seed(self.random_state)
+
         # Convert to numpy
         data = df.values.astype(np.float32)
         

@@ -74,48 +74,35 @@ HeartDiseasePrediction/
 
 ## Pipeline Workflow
 
-1. **Data Preprocessing**
-   - Data cleaning, missing value handling and duplicate removal
-   - Outlier removal using Z-Score and IQR methods, applied only to continuous columns
-     (age, height, weight, blood pressure). Binary and 1–3 level columns are never treated as outliers.
-   - Feature engineering (BMI, pulse pressure, age group, BP category, risk score)
-   - A stratified 20% **held-out test set of real patients** is split off here.
-     Everything below is fitted on the training portion only.
-   - Feature scaling (StandardScaler fitted on the training set)
+Every fitted step uses training rows only. The same function (`prepare_split` in
+`src/pipeline.py`) prepares each CV fold and the final train/test split.
 
-2. **Feature Selection**
-   - Correlation analysis using Pearson correlation
-   - XGBoost feature importance ranking
-   - Automatic selection of the top 15 features (`--n_features`)
+1. **Deduplication**
 
-3. **GA Hyperparameter Optimization** (`--use_optimization`)
-   - Optimize XGBoost hyperparameters globally
-   - Defaults: population 100, generations 50, 10-fold CV fitness
-   - Tournament selection, crossover, mutation
-   - Fitness function: maximize ROC-AUC
+2. **Stratified 80/20 train/test split**, before anything is fitted. The test set contains real
+   patients only and is used once, for the final evaluation.
 
-4. **PSO Refinement** (`--use_optimization`)
-   - Particles initialised around the best GA solution
-   - Local refinement around the GA-discovered search space
-   - Defaults: 30 particles, 50 iterations
-   - Objective: maximize ROC-AUC
+3. **Preprocessing and feature engineering** (fitted on training rows)
+   - Median/mode imputation
+   - Outlier removal from training rows (continuous columns only; skipped for Framingham)
+   - Feature engineering in raw units: pulse pressure, BP category, risk score, age group
+     (and BMI when height and weight are available)
+   - Standard scaling
 
-5. **Diffusion-Based Synthetic Data Generation** (`--use_diffusion`)
-   - Runs after optimization, so cross-validation during the search sees only real data
-   - Train TabDDPM on the minority class of the training set
-   - Generate synthetic samples to balance the training set 1:1. Binary/level columns are
-     rounded to valid values.
-   - Synthetic rows are never added to the test set
-   - Compare distributions and correlations between real and synthetic data
+4. **Feature selection** (fitted on training rows): top 15 features by absolute Pearson
+   correlation with the target (`--n_features`)
 
-6. **XGBoost Training**
-   - Train XGBoost with default or GA-PSO parameters
-   - Cross-validation on the training set
+5. **TabDDPM augmentation** (`--use_diffusion`): fitted on the positive training rows to balance
+   the training data 1:1. Skipped when positives are not the minority. Seeded for reproducibility.
 
-7. **Evaluation**
-   - On the held-out real test set
-   - Metrics: Accuracy, Precision, Recall, F1-score, Specificity, ROC-AUC, MCC
-   - Visualizations: ROC Curve, Confusion Matrix, Precision-Recall Curve
+6. **GA-PSO search** (`--use_optimization`): maximises mean ROC-AUC over 10 folds. Steps 3-5 are
+   refitted inside every fold and validation folds contain real rows only.
+   - GA defaults: population 100, generations 50
+   - PSO defaults: 30 particles, 50 iterations, initialised around the best GA solution
+
+7. **Final training and evaluation**: XGBoost is trained on the full augmented training set and
+   evaluated on the held-out test set. A leak-free CV AUC is also reported, using different folds
+   from the search. Outputs include `metrics.json`, ROC/PR/confusion plots and SHAP analysis.
 
 8. **External Validation** (`--external_validation <csv>`)
    - Applies the same preprocessing to an external dataset and reports AUC
@@ -229,6 +216,9 @@ shows a warning because their inputs are not scaled the same way as in training.
 ### Other scripts
 
 ```powershell
+# Leakage checks (needs PyTorch)
+.venv\Scripts\python.exe tests/test_no_leakage.py
+
 # Ablation study: baseline, +diffusion, +GA-PSO, full model (Framingham dataset)
 .venv\Scripts\python.exe run_ablation.py
 

@@ -41,7 +41,8 @@ class XGBoostModel:
             params: XGBoost hyperparameters
             test_size: Test set size for the internal train-test split
                 (ignored when X_test/y_test are given)
-            cv: Number of cross-validation folds
+            cv: Number of cross-validation folds on X/y (0 = skip). Do not use on
+                data containing synthetic rows; see src.pipeline.make_folds.
             X_test, y_test: Optional held-out test set. When given, the model is
                 trained on all of X/y and evaluated on this set instead of an
                 internal split (use this to keep synthetic rows out of the test set).
@@ -99,7 +100,7 @@ class XGBoostModel:
         # Cross-validation
         cv_scores = cross_val_score(
             self.model, X, y, cv=cv, scoring='roc_auc', n_jobs=1
-        )
+        ) if cv else None
         
         self.is_fitted = True
         
@@ -108,9 +109,9 @@ class XGBoostModel:
             'test_accuracy': test_accuracy,
             'train_auc': train_auc,
             'test_auc': test_auc,
-            'cv_mean': cv_scores.mean(),
-            'cv_std': cv_scores.std(),
-            'cv_scores': cv_scores.tolist(),
+            'cv_mean': cv_scores.mean() if cv else None,
+            'cv_std': cv_scores.std() if cv else None,
+            'cv_scores': cv_scores.tolist() if cv else None,
             'params': params,
             'feature_names': self.feature_names
         }
@@ -118,7 +119,8 @@ class XGBoostModel:
         print(f"Training completed!")
         print(f"Train Accuracy: {train_accuracy:.4f}, Train AUC: {train_auc:.4f}")
         print(f"Test Accuracy: {test_accuracy:.4f}, Test AUC: {test_auc:.4f}")
-        print(f"CV AUC: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
+        if cv:
+            print(f"CV AUC: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
         
         return results
     

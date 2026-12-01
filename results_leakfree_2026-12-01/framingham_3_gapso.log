@@ -1,0 +1,109 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Detected potential delimiter issue, trying comma delimiter...
+Dataset shape: (4240, 16)
+Columns: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'TenYearCHD']
+
+[2/8] Deduplication and train/test split...
+Removed 0 duplicate / unlabelled rows
+Class distribution: {0: 3596, 1: 644}
+Train/test split (real data): 3392 / 848
+
+[3/8] Preprocessing, feature selection and augmentation (fitted on training rows)...
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Warning: HEIGHT or WEIGHT not found in DataFrame
+Added PULSE_PRESSURE feature from sysBP and diaBP
+Added AGE_GROUP feature from age
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Selected top 15 features by correlation: ['age', 'AGE_GROUP', 'sysBP', 'PULSE_PRESSURE', 'BP_CATEGORY', 'prevalentHyp', 'diaBP', 'RISK_SCORE', 'glucose', 'BPMeds', 'diabetes', 'totChol', 'prevalentStroke', 'male', 'BMI']
+
+[4/8] GA-PSO optimization (10 folds, prepared independently)...
+============================================================
+GA-PSO Hybrid Optimization
+============================================================
+
+Phase 1: Genetic Algorithm (Global Exploration)
+------------------------------------------------------------
+Starting Genetic Algorithm optimization...
+Population size: 20, Generations: 10
+Generation 5/10
+Best Score: 0.7222
+Average Score: 0.7178
+Generation 10/10
+Best Score: 0.7231
+Average Score: 0.7216
+
+Optimization completed!
+Best Score: 0.7231
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.03473362782303166, 'n_estimators': 116, 'subsample': 0.7978701233041741, 'colsample_bytree': 0.7346552248523505, 'gamma': 0.31875294864960624, 'min_child_weight': 5, 'reg_alpha': 0.3613744253273324, 'reg_lambda': 3.1703121341246643}
+
+Phase 2: Particle Swarm Optimization (Local Refinement)
+------------------------------------------------------------
+Starting Particle Swarm Optimization...
+Particles: 10, Iterations: 10
+Initial parameters from GA: {'max_depth': 3, 'learning_rate': 0.03473362782303166, 'n_estimators': 116, 'subsample': 0.7978701233041741, 'colsample_bytree': 0.7346552248523505, 'gamma': 0.31875294864960624, 'min_child_weight': 5, 'reg_alpha': 0.3613744253273324, 'reg_lambda': 3.1703121341246643}
+Iteration 10/10
+Best Score: 0.7229
+Average Score: 0.7222
+
+Optimization completed!
+Best Score: 0.7229
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.032797466324921386, 'n_estimators': 125, 'subsample': 0.81079544870785, 'colsample_bytree': 0.7138352110210464, 'gamma': 0.5742146454912446, 'min_child_weight': 5, 'reg_alpha': 0.1, 'reg_lambda': 2.4904515205691897}
+
+GA parameters selected as final parameters.
+
+============================================================
+Hybrid Optimization Completed
+============================================================
+Final Best Score: 0.7231
+Final Best Parameters: {'max_depth': 3, 'learning_rate': 0.03473362782303166, 'n_estimators': 116, 'subsample': 0.7978701233041741, 'colsample_bytree': 0.7346552248523505, 'gamma': 0.31875294864960624, 'min_child_weight': 5, 'reg_alpha': 0.3613744253273324, 'reg_lambda': 3.1703121341246643}
+GA Score: 0.7231
+PSO Score: 0.7229
+
+[5/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.6975, Train AUC: 0.7876
+Test Accuracy: 0.6450, Test AUC: 0.6738
+
+[6/8] Leak-free cross-validation...
+CV AUC: 0.7231 (+/- 0.0254)
+Model saved to results_leakfree_2026-12-01/framingham_3_gapso\xgboost_model.pkl
+Preprocessor saved to results_leakfree_2026-12-01/framingham_3_gapso\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.6450
+precision           : 0.2278
+recall              : 0.5581
+f1_score            : 0.3236
+specificity         : 0.6606
+roc_auc             : 0.6738
+mcc                 : 0.1625
+============================================================
+
+Confusion matrix saved to results_leakfree_2026-12-01/framingham_3_gapso\confusion_matrix.png
+ROC curve saved to results_leakfree_2026-12-01/framingham_3_gapso\roc_curve.png
+Precision-recall curve saved to results_leakfree_2026-12-01/framingham_3_gapso\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_leakfree_2026-12-01/framingham_3_gapso\shap_summary.png
+SHAP feature importance plot saved to results_leakfree_2026-12-01/framingham_3_gapso\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_leakfree_2026-12-01/framingham_3_gapso
+============================================================

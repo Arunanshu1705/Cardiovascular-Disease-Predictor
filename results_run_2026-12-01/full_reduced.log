@@ -1,0 +1,113 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Dataset shape: (68783, 12)
+Columns: ['AGE', 'GENDER', 'HEIGHT', 'WEIGHT', 'AP_HIGH', 'AP_LOW', 'CHOLESTEROL', 'GLUCOSE', 'SMOKE', 'ALCOHOL', 'PHYSICAL_ACTIVITY', 'CARDIO_DISEASE']
+
+[2/8] Data preprocessing...
+Removed 3820 duplicate rows (5.55%)
+Removed 6112 outlier rows (checked continuous columns: ['AGE', 'HEIGHT', 'WEIGHT', 'AP_HIGH', 'AP_LOW'])
+
+[2.5/8] Feature engineering...
+Added BMI feature from HEIGHT and WEIGHT
+Added PULSE_PRESSURE feature from AP_HIGH and AP_LOW
+Added AGE_GROUP feature from AGE
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['BMI', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Class distribution after preprocessing: {1: 29977, 0: 28874}
+Train/test split (real data): 47080 / 11771
+Cleaned training set shape: (47080, 17)
+
+[3/8] Skipping synthetic data generation during optimization...
+Note: Synthetic data will be generated after optimization for final training only.
+      This prevents data leakage in cross-validation during optimization.
+
+[4/8] Feature selection...
+Selected top 15 features by importance: ['BP_CATEGORY', 'AP_HIGH', 'CHOLESTEROL', 'AP_LOW', 'AGE', 'PULSE_PRESSURE', 'RISK_SCORE', 'AGE_GROUP', 'SMOKE', 'PHYSICAL_ACTIVITY', 'ALCOHOL', 'GLUCOSE', 'BMI', 'WEIGHT', 'GENDER']
+Selected 15 features
+Class distribution: {1: 23981, 0: 23099}
+
+[5/8] GA-PSO hyperparameter optimization...
+============================================================
+GA-PSO Hybrid Optimization
+============================================================
+
+Phase 1: Genetic Algorithm (Global Exploration)
+------------------------------------------------------------
+Starting Genetic Algorithm optimization...
+Population size: 20, Generations: 10
+Generation 5/10
+Best Score: 0.7924
+Average Score: 0.7920
+Generation 10/10
+Best Score: 0.7925
+Average Score: 0.7923
+
+Optimization completed!
+Best Score: 0.7925
+Best Parameters: {'max_depth': 4, 'learning_rate': 0.03718678201079686, 'n_estimators': 410, 'subsample': 0.8040984880850023, 'colsample_bytree': 0.7841896542316179, 'gamma': 1.7300308231027495, 'min_child_weight': 2, 'reg_alpha': 1.0501202186915803, 'reg_lambda': 3.4308667267213475}
+
+Phase 2: Particle Swarm Optimization (Local Refinement)
+------------------------------------------------------------
+Starting Particle Swarm Optimization...
+Particles: 10, Iterations: 10
+Initial parameters from GA: {'max_depth': 4, 'learning_rate': 0.03718678201079686, 'n_estimators': 410, 'subsample': 0.8040984880850023, 'colsample_bytree': 0.7841896542316179, 'gamma': 1.7300308231027495, 'min_child_weight': 2, 'reg_alpha': 1.0501202186915803, 'reg_lambda': 3.4308667267213475}
+Iteration 10/10
+Best Score: 0.7925
+Average Score: 0.7924
+
+Optimization completed!
+Best Score: 0.7925
+Best Parameters: {'max_depth': 4, 'learning_rate': 0.04324376190444707, 'n_estimators': 260, 'subsample': 0.7426517747938122, 'colsample_bytree': 0.7422354171730733, 'gamma': 2.0, 'min_child_weight': 3, 'reg_alpha': 0.4867879119585163, 'reg_lambda': 3.5318484181815886}
+
+PSO parameters selected as final parameters.
+
+============================================================
+Hybrid Optimization Completed
+============================================================
+Final Best Score: 0.7925
+Final Best Parameters: {'max_depth': 4, 'learning_rate': 0.04324376190444707, 'n_estimators': 260, 'subsample': 0.7426517747938122, 'colsample_bytree': 0.7422354171730733, 'gamma': 2.0, 'min_child_weight': 3, 'reg_alpha': 0.4867879119585163, 'reg_lambda': 3.5318484181815886}
+GA Score: 0.7925
+PSO Score: 0.7925
+
+[5.5/8] Generating synthetic data for final model training...
+Dataset is already balanced.
+
+[6/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.7306, Train AUC: 0.8015
+Test Accuracy: 0.7305, Test AUC: 0.7964
+CV AUC: 0.7927 (+/- 0.0075)
+Model saved to results_run_2026-12-01/full_reduced\xgboost_model.pkl
+Preprocessor saved to results_run_2026-12-01/full_reduced\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.7305
+precision           : 0.7573
+recall              : 0.6931
+f1_score            : 0.7238
+specificity         : 0.7694
+roc_auc             : 0.7964
+mcc                 : 0.4635
+============================================================
+
+Confusion matrix saved to results_run_2026-12-01/full_reduced\confusion_matrix.png
+ROC curve saved to results_run_2026-12-01/full_reduced\roc_curve.png
+Precision-recall curve saved to results_run_2026-12-01/full_reduced\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_run_2026-12-01/full_reduced\shap_summary.png
+SHAP feature importance plot saved to results_run_2026-12-01/full_reduced\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_run_2026-12-01/full_reduced
+============================================================

@@ -1,0 +1,66 @@
+============================================================
+Heart Disease Prediction Pipeline
+============================================================
+
+[1/8] Loading data...
+Dataset shape: (68783, 12)
+Columns: ['AGE', 'GENDER', 'HEIGHT', 'WEIGHT', 'AP_HIGH', 'AP_LOW', 'CHOLESTEROL', 'GLUCOSE', 'SMOKE', 'ALCOHOL', 'PHYSICAL_ACTIVITY', 'CARDIO_DISEASE']
+
+[2/8] Deduplication and train/test split...
+Removed 3820 duplicate / unlabelled rows
+Class distribution: {1: 33053, 0: 31910}
+Train/test split (real data): 51970 / 12993
+
+[3/8] Preprocessing, feature selection and augmentation (fitted on training rows)...
+Removed 4996 outlier rows from the training data
+Added BMI feature from HEIGHT and WEIGHT
+Added PULSE_PRESSURE feature from AP_HIGH and AP_LOW
+Added AGE_GROUP feature from AGE
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['BMI', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Added BMI feature from HEIGHT and WEIGHT
+Added PULSE_PRESSURE feature from AP_HIGH and AP_LOW
+Added AGE_GROUP feature from AGE
+Added BP_CATEGORY feature
+Added RISK_SCORE feature
+Engineered features: ['BMI', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
+Selected top 15 features by correlation: ['AP_HIGH', 'BP_CATEGORY', 'PULSE_PRESSURE', 'AP_LOW', 'AGE', 'CHOLESTEROL', 'AGE_GROUP', 'RISK_SCORE', 'BMI', 'WEIGHT', 'GLUCOSE', 'SMOKE', 'HEIGHT', 'PHYSICAL_ACTIVITY', 'ALCOHOL']
+
+[5/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.7332, Train AUC: 0.8039
+Test Accuracy: 0.7286, Test AUC: 0.7956
+
+[6/8] Leak-free cross-validation...
+CV AUC: 0.7984 (+/- 0.0050)
+Model saved to results_leakfree_2026-12-01/pkiohd_1_baseline\xgboost_model.pkl
+Preprocessor saved to results_leakfree_2026-12-01/pkiohd_1_baseline\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.7286
+precision           : 0.7573
+recall              : 0.6867
+f1_score            : 0.7203
+specificity         : 0.7720
+roc_auc             : 0.7956
+mcc                 : 0.4601
+============================================================
+
+Confusion matrix saved to results_leakfree_2026-12-01/pkiohd_1_baseline\confusion_matrix.png
+ROC curve saved to results_leakfree_2026-12-01/pkiohd_1_baseline\roc_curve.png
+Precision-recall curve saved to results_leakfree_2026-12-01/pkiohd_1_baseline\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_leakfree_2026-12-01/pkiohd_1_baseline\shap_summary.png
+SHAP feature importance plot saved to results_leakfree_2026-12-01/pkiohd_1_baseline\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_leakfree_2026-12-01/pkiohd_1_baseline
+============================================================

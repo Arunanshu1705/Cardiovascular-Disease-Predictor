@@ -1,8 +1,7 @@
 import numpy as np
 import pandas as pd
 from typing import Dict, Optional, Tuple
-from xgboost import XGBClassifier
-from sklearn.model_selection import cross_val_score, StratifiedKFold
+from .fitness import evaluate_population, plain_folds
 
 
 class ParticleSwarmOptimizer:
@@ -100,73 +99,11 @@ class ParticleSwarmOptimizer:
         
         return positions, velocities
     
-    def _evaluate_particle(self, position: np.ndarray, X: pd.DataFrame, y: pd.Series, cv: int = 5) -> float:
-        """
-        Evaluate fitness of a particle position.
-        
-        Args:
-            position: Particle position array
-            X: Feature DataFrame
-            y: Target Series
-            cv: Number of cross-validation folds
-            
-        Returns:
-            ROC-AUC score
-        """
-        param_names = list(self.param_bounds.keys())
-        params = {}
-        
-        for i, param in enumerate(param_names):
-            if param in ['max_depth', 'n_estimators', 'min_child_weight']:
-                params[param] = int(np.clip(position[i], self.param_bounds[param][0], self.param_bounds[param][1]))
-            else:
-                params[param] = np.clip(position[i], self.param_bounds[param][0], self.param_bounds[param][1])
-        
-        try:
-            # Use StratifiedKFold for balanced class distribution
-            skf = StratifiedKFold(n_splits=cv, shuffle=True, random_state=self.random_state)
-            scores = []
-            
-            for train_idx, val_idx in skf.split(X, y):
-                X_train_fold, X_val_fold = X.iloc[train_idx], X.iloc[val_idx]
-                y_train_fold, y_val_fold = y.iloc[train_idx], y.iloc[val_idx]
-                
-                # Calculate scale_pos_weight for class imbalance
-                scale_pos_weight = (len(y_train_fold) - y_train_fold.sum()) / max(y_train_fold.sum(), 1)
-                
-                model = XGBClassifier(
-                    max_depth=params['max_depth'],
-                    learning_rate=params['learning_rate'],
-                    n_estimators=params['n_estimators'],
-                    subsample=params['subsample'],
-                    colsample_bytree=params['colsample_bytree'],
-                    gamma=params['gamma'],
-                    min_child_weight=params['min_child_weight'],
-                    reg_alpha=params.get('reg_alpha', 0.1),
-                    reg_lambda=params.get('reg_lambda', 1.0),
-                    scale_pos_weight=scale_pos_weight,
-                    random_state=self.random_state,
-                    eval_metric='logloss',
-                    n_jobs=1
-                )
-                
-                model.fit(X_train_fold, y_train_fold)
-                y_pred_proba = model.predict_proba(X_val_fold)[:, 1]
-                
-                from sklearn.metrics import roc_auc_score
-                fold_score = roc_auc_score(y_val_fold, y_pred_proba)
-                scores.append(fold_score)
-            
-            mean_score = np.mean(scores)
-            
-            # Handle NaN or invalid scores
-            if np.isnan(mean_score) or np.isinf(mean_score):
-                return 0.0
-            
-            return mean_score
-        except Exception as e:
-            return 0.0
-    
+    def _position_to_params(self, position: np.ndarray) -> Dict:
+        """Convert a particle position to a parameter dictionary (clipped to bounds)."""
+        return {param: float(np.clip(position[i], *self.param_bounds[param]))
+                for i, param in enumerate(self.param_bounds)}
+
     def _update_velocity(self, particle_idx: int) -> np.ndarray:
         """
         Update particle velocity.
@@ -212,7 +149,8 @@ class ParticleSwarmOptimizer:
         return new_position
     
     def optimize(self, X: pd.DataFrame, y: pd.Series, cv: int = 5, 
-                initial_params: Optional[Dict] = None, verbose: bool = True) -> Dict:
+                initial_params: Optional[Dict] = None, verbose: bool = True,
+                folds: Optional[list] = None) -> Dict:
         """
         Optimize XGBoost hyperparameters using particle swarm optimization.
         
@@ -222,10 +160,14 @@ class ParticleSwarmOptimizer:
             cv: Number of cross-validation folds
             initial_params: Optional initial parameters from GA
             verbose: Whether to print progress
+            folds: Prepared CV folds; built from X/y if omitted
             
         Returns:
             Best parameter dictionary
         """
+        if folds is None:
+            folds = plain_folds(X, y, cv, self.random_state)
+
         np.random.seed(self.random_state)
         
         # Initialize particles
@@ -247,9 +189,9 @@ class ParticleSwarmOptimizer:
         
         for iteration in range(self.iterations):
             # Evaluate all particles
-            for i in range(self.n_particles):
-                score = self._evaluate_particle(self.particles[i], X, y, cv)
-                
+            scores = evaluate_population([self._position_to_params(p) for p in self.particles],
+                                         folds, self.random_state)
+            for i, score in enumerate(scores):
                 # Update personal best
                 if score > self.personal_best_scores[i]:
                     self.personal_best_scores[i] = score
