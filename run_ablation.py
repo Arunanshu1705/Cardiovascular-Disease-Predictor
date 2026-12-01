@@ -7,6 +7,7 @@ Runs 4 experiments to compare different model configurations:
 4. Diffusion + GA-PSO + XGBoost (Full proposed model)
 """
 
+import json
 import subprocess
 import sys
 import pandas as pd
@@ -34,15 +35,15 @@ def run_experiment(name, use_optimization, use_diffusion, data_path, target_colu
     if use_diffusion:
         cmd.append("--use_diffusion")
     
+    # Extra command-line options are passed on to main.py (e.g. --ga_generations 10)
+    cmd += sys.argv[1:]
+
     # Run experiment
     start_time = time.time()
     result = subprocess.run(cmd, capture_output=True, text=True)
     end_time = time.time()
     
     duration = end_time - start_time
-    
-    # Parse results from output
-    output = result.stdout
     
     # Extract metrics
     metrics = {
@@ -53,40 +54,17 @@ def run_experiment(name, use_optimization, use_diffusion, data_path, target_colu
         'success': result.returncode == 0
     }
     
-    # Parse metrics from output
-    lines = output.split('\n')
-    for line in lines:
-        if 'accuracy' in line.lower() and ':' in line:
-            try:
-                metrics['accuracy'] = float(line.split(':')[1].strip())
-            except:
-                pass
-        elif 'precision' in line.lower() and ':' in line:
-            try:
-                metrics['precision'] = float(line.split(':')[1].strip())
-            except:
-                pass
-        elif 'recall' in line.lower() and ':' in line:
-            try:
-                metrics['recall'] = float(line.split(':')[1].strip())
-            except:
-                pass
-        elif 'f1_score' in line.lower() and ':' in line:
-            try:
-                metrics['f1_score'] = float(line.split(':')[1].strip())
-            except:
-                pass
-        elif 'roc_auc' in line.lower() and ':' in line:
-            try:
-                metrics['roc_auc'] = float(line.split(':')[1].strip())
-            except:
-                pass
-        elif 'CV AUC' in line:
-            try:
-                metrics['cv_auc'] = float(line.split(':')[1].strip().split()[0])
-            except:
-                pass
-    
+    metrics_file = os.path.join(output_dir, 'metrics.json')
+    if metrics['success'] and os.path.exists(metrics_file):
+        with open(metrics_file) as f:
+            saved = json.load(f)
+        metrics.update(saved['test'])
+        metrics['cv_auc'] = saved['cv_auc_mean']
+        metrics['cv_auc_std'] = saved['cv_auc_std']
+    else:
+        print("EXPERIMENT FAILED. Last output:")
+        print((result.stdout + result.stderr)[-1500:])
+
     print(f"Experiment completed in {duration:.2f} seconds")
     print(f"Success: {metrics['success']}")
     
@@ -172,7 +150,7 @@ def main():
     
     # Display key metrics
     key_metrics = ['experiment', 'accuracy', 'precision', 'recall', 'f1_score', 'roc_auc', 'cv_auc', 'duration_seconds']
-    print(df[key_metrics].to_string(index=False))
+    print(df.reindex(columns=key_metrics).to_string(index=False))
     
     # Calculate improvements
     if len(results) == 4:

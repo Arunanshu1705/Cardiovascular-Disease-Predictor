@@ -26,23 +26,116 @@ Added BP_CATEGORY feature
 Added RISK_SCORE feature
 Engineered features: ['male', 'age', 'education', 'currentSmoker', 'cigsPerDay', 'BPMeds', 'prevalentStroke', 'prevalentHyp', 'diabetes', 'totChol', 'sysBP', 'diaBP', 'BMI', 'heartRate', 'glucose', 'PULSE_PRESSURE', 'AGE_GROUP', 'BP_CATEGORY', 'RISK_SCORE']
 Selected top 15 features by correlation: ['age', 'AGE_GROUP', 'sysBP', 'PULSE_PRESSURE', 'BP_CATEGORY', 'prevalentHyp', 'diaBP', 'RISK_SCORE', 'glucose', 'BPMeds', 'diabetes', 'totChol', 'prevalentStroke', 'male', 'BMI']
-Traceback (most recent call last):
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\main.py", line 225, in <module>
-    main()
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\main.py", line 102, in main
-    final = prepare_split(df_train, df_test, seed=42, verbose=True, **prep)
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\src\pipeline.py", line 88, in prepare_split
-    synthetic = augment_minority(train, target, diffusion_epochs, seed) if use_diffusion else None
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\src\pipeline.py", line 49, in augment_minority
-    from src.diffusion import TabDDPMTrainer, TabDDPMGenerator
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\src\diffusion\__init__.py", line 1, in <module>
-    from .train_tabddpm import TabDDPMTrainer
-  File "D:\Cardiovascular Disease Predictor\Cardiovascular-Disease-Predictor\src\diffusion\train_tabddpm.py", line 3, in <module>
-    import torch
-  File "D:\Cardiovascular Disease Predictor\.venv\Lib\site-packages\torch\__init__.py", line 319, in <module>
-    _load_dll_libraries()
-  File "D:\Cardiovascular Disease Predictor\.venv\Lib\site-packages\torch\__init__.py", line 302, in _load_dll_libraries
-    raise err
-OSError: [WinError 4551] An Application Control policy has blocked this file. Error loading "D:\Cardiovascular Disease Predictor\.venv\Lib\site-packages\torch\lib\torch_python.dll" or one of its dependencies.
+Training TabDDPM on cpu...
+Epoch [10/50], Loss: 0.3037
+Epoch [20/50], Loss: 0.3260
+Epoch [30/50], Loss: 0.3012
+Epoch [40/50], Loss: 0.2925
+Epoch [50/50], Loss: 0.3323
+Training completed!
+TabDDPM added 2362 synthetic positives -> 5754 training rows
+Mean absolute correlation difference: 0.1924
+Distribution similarity metrics:
+  male: KS stat=0.3107, p-value=0.0000, Wasserstein=0.6279
+  age: KS stat=0.2374, p-value=0.0000, Wasserstein=0.8856
+  education: KS stat=0.1784, p-value=0.0000, Wasserstein=0.2615
+  currentSmoker: KS stat=0.0529, p-value=0.1793, Wasserstein=0.1059
+  cigsPerDay: KS stat=0.2625, p-value=0.0000, Wasserstein=0.6107
+  BPMeds: KS stat=0.1924, p-value=0.0000, Wasserstein=1.1603
+  prevalentStroke: KS stat=0.0210, p-value=0.9902, Wasserstein=0.2613
+  prevalentHyp: KS stat=0.3493, p-value=0.0000, Wasserstein=0.7549
+  diabetes: KS stat=0.0238, p-value=0.9648, Wasserstein=0.1498
+  totChol: KS stat=0.1372, p-value=0.0000, Wasserstein=0.6483
+  sysBP: KS stat=0.3457, p-value=0.0000, Wasserstein=4.5486
+  diaBP: KS stat=0.2698, p-value=0.0000, Wasserstein=2.6718
+  BMI: KS stat=0.2706, p-value=0.0000, Wasserstein=1.3749
+  heartRate: KS stat=0.1612, p-value=0.0000, Wasserstein=0.7023
+  glucose: KS stat=0.2705, p-value=0.0000, Wasserstein=2.9540
+  PULSE_PRESSURE: KS stat=0.3539, p-value=0.0000, Wasserstein=4.3019
+  AGE_GROUP: KS stat=0.1547, p-value=0.0000, Wasserstein=0.3323
+  BP_CATEGORY: KS stat=0.2609, p-value=0.0000, Wasserstein=0.6583
+  RISK_SCORE: KS stat=0.1077, p-value=0.0001, Wasserstein=1.2294
+Distribution comparison saved to results_leakfree_2026-12-01/framingham_4_full\distribution_comparison.png
+Correlation comparison saved to results_leakfree_2026-12-01/framingham_4_full\correlation_comparison.png
+Mean absolute correlation difference: 0.1924
+
+[4/8] GA-PSO optimization (10 folds, prepared independently)...
+============================================================
+GA-PSO Hybrid Optimization
+============================================================
+
+Phase 1: Genetic Algorithm (Global Exploration)
+------------------------------------------------------------
+Starting Genetic Algorithm optimization...
+Population size: 20, Generations: 10
+Generation 5/10
+Best Score: 0.6881
+Average Score: 0.6864
+Generation 10/10
+Best Score: 0.6897
+Average Score: 0.6884
+
+Optimization completed!
+Best Score: 0.6897
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.02520164023967627, 'n_estimators': 219, 'subsample': 0.8357169034215404, 'colsample_bytree': 0.743082453490326, 'gamma': 0.3516546631164553, 'min_child_weight': 2, 'reg_alpha': 0.3830758363181468, 'reg_lambda': 2.7759480436132935}
+
+Phase 2: Particle Swarm Optimization (Local Refinement)
+------------------------------------------------------------
+Starting Particle Swarm Optimization...
+Particles: 10, Iterations: 10
+Initial parameters from GA: {'max_depth': 3, 'learning_rate': 0.02520164023967627, 'n_estimators': 219, 'subsample': 0.8357169034215404, 'colsample_bytree': 0.743082453490326, 'gamma': 0.3516546631164553, 'min_child_weight': 2, 'reg_alpha': 0.3830758363181468, 'reg_lambda': 2.7759480436132935}
+Iteration 10/10
+Best Score: 0.6895
+Average Score: 0.6888
+
+Optimization completed!
+Best Score: 0.6895
+Best Parameters: {'max_depth': 3, 'learning_rate': 0.024623076921236817, 'n_estimators': 197, 'subsample': 0.9539595974090588, 'colsample_bytree': 0.7346123559724239, 'gamma': 1.6784641695426625, 'min_child_weight': 1, 'reg_alpha': 0.8681467726644019, 'reg_lambda': 1.8410193625952416}
+
+GA parameters selected as final parameters.
+
+============================================================
+Hybrid Optimization Completed
+============================================================
+Final Best Score: 0.6897
+Final Best Parameters: {'max_depth': 3, 'learning_rate': 0.02520164023967627, 'n_estimators': 219, 'subsample': 0.8357169034215404, 'colsample_bytree': 0.743082453490326, 'gamma': 0.3516546631164553, 'min_child_weight': 2, 'reg_alpha': 0.3830758363181468, 'reg_lambda': 2.7759480436132935}
+GA Score: 0.6897
+PSO Score: 0.6895
+
+[5/8] Training XGBoost model...
+Training completed!
+Train Accuracy: 0.8279, Train AUC: 0.9083
+Test Accuracy: 0.7547, Test AUC: 0.6523
+
+[6/8] Leak-free cross-validation...
+CV AUC: 0.6964 (+/- 0.0253)
+Model saved to results_leakfree_2026-12-01/framingham_4_full\xgboost_model.pkl
+Preprocessor saved to results_leakfree_2026-12-01/framingham_4_full\preprocessor.pkl
+
+[7/8] Model evaluation (held-out real test set)...
+
+============================================================
+XGBoost Performance Report
+============================================================
+accuracy            : 0.7547
+precision           : 0.2690
+recall              : 0.3566
+f1_score            : 0.3067
+specificity         : 0.8261
+roc_auc             : 0.6523
+mcc                 : 0.1636
+============================================================
+
+Confusion matrix saved to results_leakfree_2026-12-01/framingham_4_full\confusion_matrix.png
+ROC curve saved to results_leakfree_2026-12-01/framingham_4_full\roc_curve.png
+Precision-recall curve saved to results_leakfree_2026-12-01/framingham_4_full\pr_curve.png
+
+[8/8] SHAP explainability analysis...
+SHAP explainer fitted successfully.
+SHAP summary plot saved to results_leakfree_2026-12-01/framingham_4_full\shap_summary.png
+SHAP feature importance plot saved to results_leakfree_2026-12-01/framingham_4_full\shap_importance.png
+
+============================================================
+Pipeline completed successfully!
+Results saved to: results_leakfree_2026-12-01/framingham_4_full
+============================================================

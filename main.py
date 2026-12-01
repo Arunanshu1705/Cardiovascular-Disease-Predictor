@@ -4,7 +4,6 @@ import os
 import argparse
 import json
 import joblib
-from pathlib import Path
 from sklearn.model_selection import train_test_split
 import matplotlib
 import warnings
@@ -72,7 +71,7 @@ def main():
     if args.target_column not in df.columns:
         print(f"Error: Target column '{args.target_column}' not found in dataset.")
         print(f"Available columns: {df.columns.tolist()}")
-        return
+        raise SystemExit(1)
     
     # Deduplication
     print("\n[2/8] Deduplication and train/test split...")
@@ -193,8 +192,9 @@ def main():
     shap_analyzer.plot_feature_importance(X_test, save_path=os.path.join(args.output_dir, 'shap_importance.png'))
     
     # External validation
+    external_failed = False
     if args.external_validation:
-        print("\n[External] External validation on Framingham dataset...")
+        print(f"\n[External] External validation on {args.external_validation}...")
         try:
             df_external = pd.read_csv(args.external_validation, sep=None, engine='python')
             
@@ -211,14 +211,18 @@ def main():
                 external_results = model.evaluate_on_external_data(X_external, y_external)
                 print(f"External AUC: {external_results['auc']:.4f}")
             else:
-                print(f"Warning: Target column '{args.target_column}' not found in external dataset")
+                raise ValueError(f"target column '{target}' not found in external dataset")
         except Exception as e:
-            print(f"Error during external validation: {e}")
+            external_failed = True
+            print(f"ERROR: external validation failed: {e}")
     
     print("\n" + "="*60)
-    print("Pipeline completed successfully!")
+    print("Pipeline completed, but EXTERNAL VALIDATION FAILED (see above)." if external_failed
+          else "Pipeline completed successfully!")
     print(f"Results saved to: {args.output_dir}")
     print("="*60)
+    if external_failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

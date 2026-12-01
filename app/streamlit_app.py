@@ -11,10 +11,8 @@ matplotlib.use('Agg')  # Use non-interactive backend to avoid tkinter errors
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.models import XGBoostModel
-from src.explainability import SHAPAnalyzer
 import shap
 import matplotlib.pyplot as plt
-import seaborn as sns
 
 # Page configuration
 st.set_page_config(
@@ -61,41 +59,36 @@ st.sidebar.header("Model Configuration")
 # Model path
 model_path = st.sidebar.text_input("Model Path", "results/xgboost_model.pkl")
 
-# Load model
-@st.cache_resource
-def load_model(model_path):
-    try:
-        model = XGBoostModel()
-        model.load_model(model_path)
-        return model
-    except Exception as e:
-        st.error(f"Error loading model: {e}")
-        return None
+# Caches are keyed by path AND modification time, so switching to another model or
+# retraining into the same folder never reuses the previous model or its explainer.
+def file_version(path):
+    return os.path.getmtime(path) if os.path.exists(path) else None
 
 @st.cache_resource
-def load_preprocessor(model_path):
+def load_model(model_path, version):
+    model = XGBoostModel()
+    model.load_model(model_path)
+    return model
+
+@st.cache_resource
+def load_preprocessor(path, version):
     """Preprocessing saved by main.py next to the model (feature engineering + scaler)."""
-    path = os.path.join(os.path.dirname(model_path), 'preprocessor.pkl')
-    if os.path.exists(path):
-        return joblib.load(path)
-    return None
+    return joblib.load(path) if version is not None else None
 
-# Cache SHAP explainer (expensive operation) separately from SHAP values
 @st.cache_resource
-def get_shap_explainer(_model):
-    try:
-        explainer = shap.TreeExplainer(_model)
-        return explainer
-    except Exception as e:
-        return None
+def get_shap_explainer(model_path, version, _model):
+    return shap.TreeExplainer(_model)
 
-model = load_model(model_path)
-
-if model is None:
+model_version = file_version(model_path)
+try:
+    model = load_model(model_path, model_version)
+except Exception as e:
+    st.error(f"Error loading model: {e}")
     st.warning("Please provide a valid model path or train the model first using main.py")
     st.stop()
 
-preprocessor = load_preprocessor(model_path)
+preprocessor_path = os.path.join(os.path.dirname(model_path), 'preprocessor.pkl')
+preprocessor = load_preprocessor(preprocessor_path, file_version(preprocessor_path))
 
 # Feature input section
 st.header("Patient Information")
@@ -335,7 +328,7 @@ if st.button("Predict Heart Disease Risk", type="primary"):
     
     try:
         # Use cached SHAP explainer to prevent repeated fitting
-        explainer = get_shap_explainer(model.model)
+        explainer = get_shap_explainer(model_path, model_version, model.model)
         
         if explainer is None:
             st.warning("Could not initialize SHAP explainer")

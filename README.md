@@ -282,7 +282,8 @@ so on Framingham it will usually be higher than the actual 10-year risk.
 .venv\Scripts\python.exe tests/test_no_leakage.py
 
 # Ablation study on Framingham: baseline, +diffusion, +GA-PSO, full model
-# (needs PyTorch; uses the full search size, so it takes many hours)
+# (needs PyTorch; many hours at the full search size. Options are passed on to main.py,
+# e.g. add: --ga_population 20 --ga_generations 10 --pso_particles 10 --pso_iterations 10)
 .venv\Scripts\python.exe run_ablation.py
 
 # Convergence plots from results/ga_history.csv and results/pso_history.csv
